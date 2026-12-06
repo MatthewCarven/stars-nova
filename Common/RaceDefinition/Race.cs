@@ -118,7 +118,7 @@ namespace Nova.Common
         /// Calculate this race's Habitability for a given star.
         /// </summary>
         /// <param name="star">The star for which the Habitability is being determined.</param>
-        /// <returns>The normalized habitability of the star (-1 to +1).</returns>
+        /// <returns>The normalized habitability of the star, in the range -0.45 to +1.0.</returns>
         /// <remarks>
         /// This algorithm is taken from the Stars! Technical FAQ:
         /// http://www.starsfaq.com/advfaq/contents.htm
@@ -144,58 +144,92 @@ namespace Nova.Common
         /// </remarks>
         public double HabValue(Star star)
         {
-            double r = NormalizeHabitalityDistance(RadiationTolerance, star.Radiation);
-            double g = NormalizeHabitalityDistance(GravityTolerance, star.Gravity);
-            double t = NormalizeHabitalityDistance(TemperatureTolerance, star.Temperature);
+            int[] env = new int[3];
+            env[0] = star.Gravity;
+            env[1] = star.Temperature;
+            env[2] = star.Radiation;
 
-            if (r > 1 || g > 1 || t > 1)
+            return PctPlanetDesirability(env) / 100.0;
+        }
+
+        /// <summary>
+        /// Faithful port of the original Stars! PctPlanetDesirability routine. Computes the
+        /// planet desirability as a percentage in the range -45..+100 (an immune axis
+        /// contributes a perfect 100). Integer arithmetic and truncation are intentional:
+        /// they must match the original binary exactly (see sirgwain/stars-decompile planet.c).
+        /// </summary>
+        /// <param name="env">Planet environment values in internal 0..100 units,
+        /// indexed [gravity, temperature, radiation].</param>
+        public int PctPlanetDesirability(int[] env)
+        {
+            int pctPos = 0;    // sum of per-axis squared "percent ideal" (0..10000 each)
+            int pctNeg = 0;    // sum of capped out-of-range penalties (0..15 each)
+            int pctMod = 10000; // scaling factor in 1/10000ths
+
+            for (int i = 0; i < 3; i++)
             {
-                // currently not habitable
-                int result = 0;
-                int maxMalus = GetMaxMalus();
-                if (r > 1)
+                int planet = env[i];
+                int pref = CenterHab(i);
+                int min = LowerHab(i);
+                int max = UpperHab(i);
+
+                if (IsImmune(i))
                 {
-                    result -= GetMalusForEnvironment(RadiationTolerance, star.Radiation, maxMalus);
+                    pctPos += 10000;
+                    continue;
                 }
-                if (g > 1)
+
+                if (planet < min || planet > max)
                 {
-                    result -= GetMalusForEnvironment(GravityTolerance, star.Gravity, maxMalus);
+                    int delta = (planet < min) ? (min - planet) : (planet - max);
+                    if (delta > 15) delta = 15;
+                    pctNeg += delta;
+                    continue;
                 }
-                if (t > 1)
+
+                int absdiff = planet - pref;
+                if (absdiff < 0) absdiff = -absdiff;
+
+                int d;         // distance from ideal to nearest edge in the planet's direction
+                int dPenalty;  // 2*absdiff - d
+                if (planet < pref)
                 {
-                    result -= GetMalusForEnvironment(TemperatureTolerance, star.Temperature, maxMalus);
+                    d = pref - min;
+                    dPenalty = (pref - planet) * 2 - d;
                 }
-                return result / 100.0;
+                else
+                {
+                    d = max - pref;
+                    dPenalty = (planet - pref) * 2 - d;
+                }
+
+                int pctVar = (d != 0) ? (absdiff * 100) / d : 100;
+                int pctIdeal = 100 - pctVar;
+                pctPos += pctIdeal * pctIdeal;
+
+                if (dPenalty > 0 && d > 0)
+                {
+                    int denom = d * 2;
+                    int numer = denom - dPenalty;
+                    pctMod = (pctMod * numer) / denom;
+                }
             }
 
-            double x = 0;
-            double y = 0;
-            double z = 0;
-
-            if (g > 0.5)
+            if (pctNeg != 0)
             {
-                x = g - 0.5;
-            }
-            if (t > 0.5)
-            {
-                y = t - 0.5;
-            }
-            if (r > 0.5)
-            {
-                z = r - 0.5;
+                return -pctNeg;
             }
 
-            double h = Math.Sqrt(
-                            ((1 - g) * (1 - g)) + ((1 - t) * (1 - t)) + ((1 - r) * (1 - r))) * (1 - x) * (1 - y) * (1 - z)
-                                 / Math.Sqrt(3.0);
-            return h;
+            double avg = (double)pctPos / 3.0;
+            int bas = (int)(Math.Sqrt(avg) + 0.9);
+            return (bas * pctMod) / 10000;
         }
 
         /// <summary>
         /// Calculate this race's Habitability for a given star report.
         /// </summary>
         /// <param name="report">The star report for which the Habitability is being determined.</param>
-        /// <returns>The normalized habitability of the star (-1 to +1).</returns>
+        /// <returns>The normalized habitability of the star, in the range -0.45 to +1.0.</returns>
         public double HabitalValue(StarIntel report)
         {
             Star star = new Star();
@@ -220,53 +254,6 @@ namespace Nova.Common
             return advantagePoints;
         }
 
-        private int GetMaxMalus()
-        {
-            int maxMalus = 15;
-            if (HasTrait("TT"))
-            {
-                maxMalus = 30;
-            }
-            return maxMalus;
-        }
-
-        private int GetMalusForEnvironment(EnvironmentTolerance tolerance, int starValue, int maxMalus)
-        {
-            if (starValue > tolerance.MaximumValue)
-            {
-                return Math.Min(maxMalus, starValue - tolerance.MaximumValue);
-            }
-            else if (starValue < tolerance.MinimumValue)
-            {
-                return Math.Min(maxMalus, tolerance.MinimumValue - starValue);
-            }
-            else
-            {
-                return 0;
-            }
-        }
-        
-        /// <summary>
-        /// Clicks_from_center / Total_clicks_from_center_to_edge .
-        /// </summary>
-        /// <param name="tol"></param>
-        /// <param name="starValue"></param>
-        /// <returns></returns>
-        private double NormalizeHabitalityDistance(EnvironmentTolerance tol, int starValue)
-        {
-            if (tol.Immune)
-            {
-                return 0.0;
-            }
-
-            int minv = tol.MinimumValue;
-            int maxv = tol.MaximumValue;
-            int span = Math.Abs(maxv - minv);
-            double totalClicksFromCenterToEdge = span / 2;
-            double centre = minv + totalClicksFromCenterToEdge;
-            double clicksFromCenter = Math.Abs(centre - starValue);
-            return clicksFromCenter / totalClicksFromCenterToEdge;
-        }
         
         /// <summary>
         /// Calculate the number of resources this race requires to construct a factory.
