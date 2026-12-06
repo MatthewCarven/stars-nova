@@ -59,12 +59,81 @@ namespace Nova.Common.RaceDefinition
 
         double planetValueCalc(Race race, int[] testPlanetHab)
         {
-            Star star = new Star();
-            star.Gravity = testPlanetHab[0];
-            star.Radiation = testPlanetHab[1];
-            star.Temperature = testPlanetHab[2];
+            // Faithful port of the original binary's PctPlanetDesirability, which uses
+            // integer arithmetic with truncation. Race.HabValue (double) is mathematically
+            // equivalent but its extra precision drifts the race advantage points by ~4.
+            return PctPlanetDesirability(race, testPlanetHab);
+        }
 
-            return race.HabValue(star) * 100.0;
+        /// <summary>
+        /// Faithful port of the original Stars! PctPlanetDesirability (planet.c in
+        /// sirgwain/stars-decompile). Integer arithmetic and truncation are intentional:
+        /// they must match the original binary exactly, or the race advantage point total
+        /// drifts (e.g. the standard JOAT race comes out 29 instead of 25).
+        /// </summary>
+        private int PctPlanetDesirability(Race race, int[] env)
+        {
+            int pctPos = 0;    // sum of per-axis squared "percent ideal" (0..10000 each)
+            int pctNeg = 0;    // sum of capped out-of-range penalties (0..15 each)
+            int pctMod = 10000; // scaling factor in 1/10000ths
+
+            for (int i = 0; i < 3; i++)
+            {
+                int planet = env[i];
+                int pref = race.CenterHab(i);
+                int min = race.LowerHab(i);
+                int max = race.UpperHab(i);
+
+                if (race.IsImmune(i))
+                {
+                    pctPos += 10000;
+                    continue;
+                }
+
+                if (planet < min || planet > max)
+                {
+                    int delta = (planet < min) ? (min - planet) : (planet - max);
+                    if (delta > 15) delta = 15;
+                    pctNeg += delta;
+                    continue;
+                }
+
+                int absdiff = planet - pref;
+                if (absdiff < 0) absdiff = -absdiff;
+
+                int d;         // distance from ideal to nearest edge in the planet's direction
+                int dPenalty;  // 2*absdiff - d
+                if (planet < pref)
+                {
+                    d = pref - min;
+                    dPenalty = (pref - planet) * 2 - d;
+                }
+                else
+                {
+                    d = max - pref;
+                    dPenalty = (planet - pref) * 2 - d;
+                }
+
+                int pctVar = (d != 0) ? (absdiff * 100) / d : 100;
+                int pctIdeal = 100 - pctVar;
+                pctPos += pctIdeal * pctIdeal;
+
+                if (dPenalty > 0 && d > 0)
+                {
+                    int denom = d * 2;
+                    int numer = denom - dPenalty;
+                    pctMod = (pctMod * numer) / denom;
+                }
+            }
+
+            if (pctNeg != 0)
+            {
+                return -pctNeg;
+            }
+
+            double avg = (double)pctPos / 3.0;
+            int bas = (int)(Math.Sqrt(avg) + 0.9);
+            return (bas * pctMod) / 10000;
         }
 
         private int habPoints(Race race)
