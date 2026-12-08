@@ -120,27 +120,9 @@ namespace Nova.Common
         /// <param name="star">The star for which the Habitability is being determined.</param>
         /// <returns>The normalized habitability of the star, in the range -0.45 to +1.0.</returns>
         /// <remarks>
-        /// This algorithm is taken from the Stars! Technical FAQ:
-        /// http://www.starsfaq.com/advfaq/contents.htm
-        ///
-        /// Return the hab value of this star for the specified race (in the range
-        /// -1 to +1 where 1 = 100%). Note that the star environment values are
-        /// percentages of the total range.
-        ///
-        /// The full equation (from the Stars! Technical FAQ) is: 
-        ///
-        /// Hab% = SQRT[(1-g)^2+(1-t)^2+(1-r)^2]*(1-x)*(1-y)*(1-z)/SQRT[3] 
-        ///
-        /// Where g, t,and r (stand for gravity, temperature, and radiation)are given
-        /// by Clicks_from_center/Total_clicks_from_center_to_edge and where x,y, and z
-        /// are:
-        ///
-        /// x=g-1/2 for g>1/2
-        /// x=0 for g less than 1/2 
-        /// y=t-1/2 for t>1/2
-        /// y=0 for t less than 1/2 
-        /// z=r-1/2 for r>1/2
-        /// z=0 for r less than 1/2.
+        /// A thin wrapper over HabitabilityPercent, the whole-number calculation Stars! itself
+        /// uses, so that growth, capacity and race advantage points all agree with each other
+        /// and with the original game.
         /// </remarks>
         public double HabValue(Star star)
         {
@@ -149,80 +131,82 @@ namespace Nova.Common
             env[1] = star.Temperature;
             env[2] = star.Radiation;
 
-            return PctPlanetDesirability(env) / 100.0;
+            return HabitabilityPercent(env) / 100.0;
         }
 
         /// <summary>
-        /// Faithful port of the original Stars! PctPlanetDesirability routine. Computes the
-        /// planet desirability as a percentage in the range -45..+100 (an immune axis
-        /// contributes a perfect 100). Integer arithmetic and truncation are intentional:
-        /// they must match the original binary exactly (see sirgwain/stars-decompile planet.c).
+        /// Habitability of a planet for this race as a whole percentage, from -45 to 100.
         /// </summary>
-        /// <param name="env">Planet environment values in internal 0..100 units,
+        /// <param name="env">The planet's environment in internal bar clicks (0..100),
         /// indexed [gravity, temperature, radiation].</param>
-        public int PctPlanetDesirability(int[] env)
+        /// <returns>
+        /// 100 for an ideal planet. Negative when any axis lies outside the race's range:
+        /// minus the clicks outside, counting at most 15 per axis.
+        /// </returns>
+        /// <remarks>
+        /// Each habitable axis scores 0..100 by how near the planet sits to the race's ideal,
+        /// measured against the half of the range the planet is in (an immune axis scores 100).
+        /// The result is the root-mean-square of the three scores, cut down further for every
+        /// axis that lies more than halfway from the ideal to the edge.
+        ///
+        /// The arithmetic is whole numbers with truncating division on purpose. The same
+        /// routine drives race advantage points, and the standard races only reach their
+        /// published totals when it rounds the way the original game does (see
+        /// RaceAdvantagePointCalculatorTest). Its results were checked against the original
+        /// game's routine; the code is Nova's own.
+        /// </remarks>
+        public int HabitabilityPercent(int[] env)
         {
-            int pctPos = 0;    // sum of per-axis squared "percent ideal" (0..10000 each)
-            int pctNeg = 0;    // sum of capped out-of-range penalties (0..15 each)
-            int pctMod = 10000; // scaling factor in 1/10000ths
+            const int MaxRedPenaltyPerAxis = 15;
 
-            for (int i = 0; i < 3; i++)
+            int sumOfSquares = 0;   // each habitable axis adds score * score
+            int redPenalty = 0;     // clicks outside the range, capped per axis
+            int edgeFactor = 10000; // in 1/10000ths; shrinks for axes past halfway to the edge
+
+            for (int axis = 0; axis < 3; axis++)
             {
-                int planet = env[i];
-                int pref = CenterHab(i);
-                int min = LowerHab(i);
-                int max = UpperHab(i);
-
-                if (IsImmune(i))
+                if (IsImmune(axis))
                 {
-                    pctPos += 10000;
+                    sumOfSquares += 100 * 100;
                     continue;
                 }
 
-                if (planet < min || planet > max)
+                int value = env[axis];
+                int low = LowerHab(axis);
+                int high = UpperHab(axis);
+
+                if (value < low || value > high)
                 {
-                    int delta = (planet < min) ? (min - planet) : (planet - max);
-                    if (delta > 15) delta = 15;
-                    pctNeg += delta;
+                    int clicksOutside = value < low ? low - value : value - high;
+                    redPenalty += Math.Min(clicksOutside, MaxRedPenaltyPerAxis);
                     continue;
                 }
 
-                int absdiff = planet - pref;
-                if (absdiff < 0) absdiff = -absdiff;
+                // Distance from the ideal, as a share of the ideal-to-edge distance on the
+                // side of the range the planet is on.
+                int centre = CenterHab(axis);
+                int offset = Math.Abs(value - centre);
+                int reach = value < centre ? centre - low : high - centre;
 
-                int d;         // distance from ideal to nearest edge in the planet's direction
-                int dPenalty;  // 2*absdiff - d
-                if (planet < pref)
-                {
-                    d = pref - min;
-                    dPenalty = (pref - planet) * 2 - d;
-                }
-                else
-                {
-                    d = max - pref;
-                    dPenalty = (planet - pref) * 2 - d;
-                }
+                int score = reach == 0 ? 0 : 100 - (offset * 100 / reach);
+                sumOfSquares += score * score;
 
-                int pctVar = (d != 0) ? (absdiff * 100) / d : 100;
-                int pctIdeal = 100 - pctVar;
-                pctPos += pctIdeal * pctIdeal;
-
-                if (dPenalty > 0 && d > 0)
+                // Past the halfway mark, scale the final result down in proportion.
+                int pastHalfway = (2 * offset) - reach;
+                if (pastHalfway > 0 && reach > 0)
                 {
-                    int denom = d * 2;
-                    int numer = denom - dPenalty;
-                    pctMod = (pctMod * numer) / denom;
+                    edgeFactor = edgeFactor * ((2 * reach) - pastHalfway) / (2 * reach);
                 }
             }
 
-            if (pctNeg != 0)
+            if (redPenalty > 0)
             {
-                return -pctNeg;
+                return -redPenalty;
             }
 
-            double avg = (double)pctPos / 3.0;
-            int bas = (int)(Math.Sqrt(avg) + 0.9);
-            return (bas * pctMod) / 10000;
+            // Root-mean-square of the three scores, lifted by 0.9 before truncating.
+            int rms = (int)(Math.Sqrt(sumOfSquares / 3.0) + 0.9);
+            return rms * edgeFactor / 10000;
         }
 
         /// <summary>

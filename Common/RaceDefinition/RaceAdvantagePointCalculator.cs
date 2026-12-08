@@ -59,8 +59,8 @@ namespace Nova.Common.RaceDefinition
 
         double planetValueCalc(Race race, int[] testPlanetHab)
         {
-            // Delegate to the shared faithful port of the original PctPlanetDesirability.
-            return race.PctPlanetDesirability(testPlanetHab);
+            // Same whole-number habitability the game uses, so race points and gameplay agree.
+            return race.HabitabilityPercent(testPlanetHab);
         }
 
         private int habPoints(Race race)
