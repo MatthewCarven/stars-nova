@@ -103,7 +103,7 @@ namespace Nova.Common
        public const int MaxDefenses     = 100;
        
        // Environment
-       public const double GravityMinimum       = 0; // Legacy/unused: the actual gravity range (0.125g..8.00g, 1.0g at click 50) lives in Gravity.GravityValues.
+       public const double GravityMinimum       = 0; // FIXME (priority 3) - Stars! gravity range is 0.2 - 6.0 with 1.0 in the middle! Will need to revise all current race builds once changed.
        public const double GravityMaximum       = 8;
        public const double RadiationMinimum     = 0;
        public const double RadiationMaximum     = 100;

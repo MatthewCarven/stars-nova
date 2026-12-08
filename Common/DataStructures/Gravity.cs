@@ -19,8 +19,6 @@
 // ===========================================================================
 #endregion
 
-using System;
-
 namespace Nova.Common
 {
     public class Gravity
@@ -89,27 +87,6 @@ namespace Nova.Common
             {
                 return GravityValues[pos];
             }
-        }
-
-        /// <summary>
-        /// Inverse of BarPositionToEnvironmentValue: find the click position whose gravity
-        /// value is closest to the given real gravity value (in g). This is the correct
-        /// inverse of the RedDragon table, so it round-trips with BarPositionToEnvironmentValue.
-        /// </summary>
-        public static int EnvironmentValueToBarPosition(double value)
-        {
-            int bestIndex = 0;
-            double bestDifference = double.MaxValue;
-            for (int i = 0; i < GravityValues.Length; i++)
-            {
-                double difference = Math.Abs(GravityValues[i] - value);
-                if (difference < bestDifference)
-                {
-                    bestDifference = difference;
-                    bestIndex = i;
-                }
-            }
-            return bestIndex;
         }
         
         public static string Format(int value) 
