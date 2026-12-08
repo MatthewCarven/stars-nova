@@ -44,10 +44,11 @@ namespace Nova.Common
 
         // Calculate the minimum and maximum values of the tolerance ranges
         // expressed as a percentage of the total range. 
-        // Gravity was in the range 0 to 10, UI values will differ, see Nova.Common.Gravity!
+        // Convert a real gravity value (g) to the internal click position (0..100).
+        // Gravity is non-linear (0.125g..8.00g with 1.0g at click 50); see Gravity.GravityValues.
         override protected int MakeInternalValue(double value)
         {
-            return (int)(value * 10);
+            return Gravity.EnvironmentValueToBarPosition(value);
         }
 
         override protected string Format(int value)
