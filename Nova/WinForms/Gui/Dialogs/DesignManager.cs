@@ -149,7 +149,7 @@ namespace Nova.WinForms.Gui
 
             Nova.Common.Components.Component component = module.AllocatedComponent;
 
-            this.componentSummary.Text = component.Description;
+            this.componentSummary.Text = ComponentInfo.Describe(component);
         }
 
         /// <Summary>

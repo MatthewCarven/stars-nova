@@ -597,6 +597,7 @@ namespace Nova.WinForms.Gui
             this.Description.Multiline = true;
             this.Description.Name = "Description";
             this.Description.ReadOnly = true;
+            this.Description.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
             this.Description.Size = new System.Drawing.Size(326, 81);
             this.Description.TabIndex = 8;
             // 

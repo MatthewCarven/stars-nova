@@ -27,12 +27,14 @@
 // 2. Add a Property->New <name> to the menu bar and set its click event to MenuItem_AddProperty
 // 3. Create a new derived class from ComponentProperty (or use IntegerProperty/DoubleProperty for int/double values).
 // 4. Add the property to the constructor for Component.cs
-// 5. In ComponentEditor.SaveComponent(), copy tab data to Component.Property.
+// 5. In ComponentEditor.AddPropertiesFromForm(), copy tab data to Component.Property.
 // 6. In componentEditor.SelectedIndexChanged(), update the tab from the component.
 // 7. Update ComponentEditor.MenuItem_AddProperty(), to initialise the property tab.
 // 8. Add the new property to Component.propertyKeys
 // 9. Modify components.(xml/dat) save file to ensure correct loading of properties that are changed.
 // 10. Add to ShipDesign.SumProperty()
+// 11. Describe it in Common/Components/ComponentInfo.cs (ComponentInfoTest checks that
+//     every property in components.xml has a line).
 #endregion
 
 #region Bugs
@@ -85,6 +87,10 @@ namespace Nova.WinForms.ComponentEditor
         
         private static AllComponents allComponents = new AllComponents(false);
         
+        // True while a component is being loaded into the form, so the change
+        // events that loading fires don't count as edits.
+        private bool loading;
+        
         /// <Summary>
         /// Get and set the properties common to all components.
         /// </Summary>
@@ -111,7 +117,6 @@ namespace Nova.WinForms.ComponentEditor
               this.componentImage.Image = value.ComponentImage;
               this.componentName.Text = value.Name;
               this.description.Text = value.Description;
-              this.restrictionSummary.Text = value.Restrictions.ToString();
         
               this.techRequirements.Value = value.RequiredTech;
           }
@@ -123,6 +128,17 @@ namespace Nova.WinForms.ComponentEditor
         public ComponentEditorWindow()
         {
            InitializeComponent();
+
+           // Every value on the property tabs feeds the summary under the description.
+           foreach (TabPage page in this.propertyTabs.TabPages)
+           {
+               WatchForEdits(page);
+           }
+
+           this.defenseCover1.ValueChanged += (sender, e) => UpdateDefenseCover();
+           this.gateMassInfinite.CheckedChanged += (sender, e) => InfiniteChanged(this.gateMassInfinite, this.safeHullMass);
+           this.gateRangeInfinite.CheckedChanged += (sender, e) => InfiniteChanged(this.gateRangeInfinite, this.safeRange);
+           this.infiniteDock.CheckedChanged += (sender, e) => InfiniteChanged(this.infiniteDock, this.hullDockCapacity);
         }
         
         
@@ -316,54 +332,10 @@ namespace Nova.WinForms.ComponentEditor
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void ExitButton_Click(object sender, EventArgs e)
         {
-           if (componentDirty)
-           {
-               DialogResult reply = MessageBox.Show("Save the current component?", "Caption", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-               if (reply == DialogResult.Cancel)
-               {
-                   return;
-               }
-               else if (reply == DialogResult.Yes)
-               {
-                   SaveComponent();
-               }
-           }
-           else
-           {
-               Report.Debug("Component not dirty.");
-           }
-           if (fileDirty)
-           {
-               DialogResult reply = MessageBox.Show("Save the current component definition file?", "Caption", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-               if (reply == DialogResult.Cancel)
-               {
-                   return;
-               }
-               else if (reply == DialogResult.Yes)
-               {
-                   if (allComponents.Save())
-                   {
-                       Close(); // close after saving
-                   }
-                   else
-                   {
-                       Report.Error("Failed to save data - exit aborted.");
-                       return; // don't close, didn't save.
-                   }
-               }
-               else
-               {
-                   Close(); // without saving
-               }
-           }
-           else
-           {
-               Report.Debug("File not dirty.");
-               Close(); // no need to save
-           }
+           Close(); // OnFormClosing asks about saving.
         }
-        
-        
+
+
         /// <Summary>
         /// Menu->Component->Save
         /// </Summary>
@@ -476,8 +448,8 @@ namespace Nova.WinForms.ComponentEditor
            dialog.ShowDialog();
            restrictions = new RaceRestriction(dialog.Restrictions);
            componentDirty = true;
-        
-           this.restrictionSummary.Text = restrictions.ToString();
+
+           UpdateSummary();
            dialog.Dispose();
         }
         
@@ -569,9 +541,7 @@ namespace Nova.WinForms.ComponentEditor
                this.propertyTabs.SelectedTab = tabDefense;
         
                this.defenseCover1.Value = 0.00M;
-               this.defenseCover40.Text = "0.00";
-               this.defenseCover80.Text = "0.00";
-               this.defenseCover100.Text = "0.00";
+               UpdateDefenseCover();
            }
            else if (menuSelection == energyDampenerToolStripMenuItem)
            {
@@ -613,6 +583,8 @@ namespace Nova.WinForms.ComponentEditor
                this.propertyTabs.TabPages.Add(tabGate);
                this.propertyTabs.SelectedTab = tabGate;
         
+               this.gateMassInfinite.Checked = false;
+               this.gateRangeInfinite.Checked = false;
                this.safeHullMass.Value = 0;
                this.safeRange.Value = 0;
            }
@@ -622,6 +594,7 @@ namespace Nova.WinForms.ComponentEditor
                this.propertyTabs.SelectedTab = tabHull;
         
                hullMap = new List<HullModule>();
+               this.infiniteDock.Checked = false;
                this.hullArmor.Value = 0;
                this.hullInitiative.Value = 0;
                this.hullFuelCapacity.Value = 0;
@@ -739,7 +712,9 @@ namespace Nova.WinForms.ComponentEditor
         
                isStandardBeam.Checked = true;
            }
+           componentDirty = true;
            EditModeOn();
+           UpdateSummary();
         }
         
         
@@ -753,7 +728,9 @@ namespace Nova.WinForms.ComponentEditor
         private void DeleteSelectedPropertyToolStripMenuItem_Click(object sender, EventArgs e)
         {
            this.propertyTabs.TabPages.Remove(this.propertyTabs.SelectedTab);
+           componentDirty = true;
            EditModeOn();
+           UpdateSummary();
         }
         
         
@@ -791,6 +768,7 @@ namespace Nova.WinForms.ComponentEditor
            this.componentImage.ImageFile = selectedComponent.ImageFile;
         
            // Update all the property tabs with any properties of the selected component.
+           loading = true;
            try
            {
                this.propertyTabs.TabPages.Clear();                          // Start by clearing the current tabs.
@@ -800,7 +778,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    IntegerProperty armorProperty = selectedComponent.Properties["Armor"] as IntegerProperty; // get the property
         
-                   this.armor.Value = (decimal)armorProperty.Value;         // set values on the tab
+                   SetNumber(this.armor, armorProperty.Value);         // set values on the tab
         
                    this.propertyTabs.TabPages.Add(tabArmor);                // make the tab vissible
                    this.propertyTabs.SelectedTab = tabArmor;                // and selected
@@ -809,7 +787,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    DoubleProperty movementProperty = selectedComponent.Properties["Battle Movement"] as DoubleProperty;
         
-                   this.battleMovement.Value = (decimal)movementProperty.Value;
+                   SetNumber(this.battleMovement, movementProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabMovement);
                    this.propertyTabs.SelectedTab = tabMovement;
@@ -818,7 +796,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    ProbabilityProperty deflectorProperty = selectedComponent.Properties["Beam Deflector"] as ProbabilityProperty;
         
-                   this.beamDeflector.Value = (decimal)deflectorProperty.Value;
+                   SetNumber(this.beamDeflector, deflectorProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabDeflector);
                    this.propertyTabs.SelectedTab = tabDeflector;
@@ -827,9 +805,9 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Bomb bombProperty = selectedComponent.Properties["Bomb"] as Bomb;
         
-                   this.installationsDestroyed.Value = (decimal)bombProperty.Installations;
-                   this.populationKill.Value = (decimal)bombProperty.PopKill;
-                   this.minimumPopKill.Value = (decimal)bombProperty.MinimumKill;
+                   SetNumber(this.installationsDestroyed, bombProperty.Installations);
+                   SetNumber(this.populationKill, bombProperty.PopKill);
+                   SetNumber(this.minimumPopKill, bombProperty.MinimumKill);
                    this.smartBomb.Checked = bombProperty.IsSmart;
         
                    this.propertyTabs.TabPages.Add(tabBomb);
@@ -839,7 +817,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    CapacitorProperty capacitorProperty = selectedComponent.Properties["Capacitor"] as CapacitorProperty;
         
-                   this.beamDamage.Value = (decimal)capacitorProperty.Value;
+                   SetNumber(this.beamDamage, capacitorProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabCapacitor);
                    this.propertyTabs.SelectedTab = tabCapacitor;
@@ -848,7 +826,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    IntegerProperty cargoProperty = selectedComponent.Properties["Cargo"] as IntegerProperty;
         
-                   this.cargoCapacity.Value = (decimal)cargoProperty.Value;
+                   SetNumber(this.cargoCapacity, cargoProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabCargo);
                    this.propertyTabs.SelectedTab = tabCargo;
@@ -857,7 +835,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    ProbabilityProperty cloakProperty = selectedComponent.Properties["Cloak"] as ProbabilityProperty;
         
-                   this.cloaking.Value = (decimal)cloakProperty.Value;
+                   SetNumber(this.cloaking, cloakProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabCloak);
                    this.propertyTabs.SelectedTab = tabCloak;
@@ -882,8 +860,8 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Computer computerProperties = selectedComponent.Properties["Computer"] as Computer;
         
-                   this.initiative.Value = (decimal)computerProperties.Initiative;
-                   this.accuracy.Value = (decimal)computerProperties.Accuracy;
+                   SetNumber(this.initiative, computerProperties.Initiative);
+                   SetNumber(this.accuracy, computerProperties.Accuracy);
         
                    this.propertyTabs.TabPages.Add(tabComputer);
                    this.propertyTabs.SelectedTab = tabComputer;
@@ -892,14 +870,14 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Defense defenseProperty = selectedComponent.Properties["Defense"] as Defense;
         
-                   this.defenseCover1.Value = (decimal)defenseProperty.Value;
+                   SetNumber(this.defenseCover1, defenseProperty.Value);
                    this.propertyTabs.TabPages.Add(tabDefense);
                    this.propertyTabs.SelectedTab = tabDefense;
                }
                if (selectedComponent.Properties.ContainsKey("Energy Dampener"))
                {
                    DoubleProperty dampenerProperty = selectedComponent.Properties["Energy Dampener"] as DoubleProperty;
-                   this.energyDampener.Value = (decimal)dampenerProperty.Value;
+                   SetNumber(this.energyDampener, dampenerProperty.Value);
                    this.propertyTabs.TabPages.Add(tabEnergyDampener);
                    this.propertyTabs.SelectedTab = tabEnergyDampener;
                }
@@ -907,20 +885,20 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Engine engineProperties = selectedComponent.Properties["Engine"] as Engine;
         
-                   this.engineFastestSafeSpeed.Value = (decimal)engineProperties.FastestSafeSpeed;
-                   this.engineOptimalSpeed.Value = (decimal)engineProperties.OptimalSpeed;
+                   SetNumber(this.engineFastestSafeSpeed, engineProperties.FastestSafeSpeed);
+                   SetNumber(this.engineOptimalSpeed, engineProperties.OptimalSpeed);
                    this.ramScoopCheckBox.Checked = engineProperties.RamScoop;
         
-                   this.warp1Fuel.Value = (decimal)engineProperties.FuelConsumption[0];
-                   this.warp2Fuel.Value = (decimal)engineProperties.FuelConsumption[1];
-                   this.warp3Fuel.Value = (decimal)engineProperties.FuelConsumption[2];
-                   this.warp4Fuel.Value = (decimal)engineProperties.FuelConsumption[3];
-                   this.warp5Fuel.Value = (decimal)engineProperties.FuelConsumption[4];
-                   this.warp6Fuel.Value = (decimal)engineProperties.FuelConsumption[5];
-                   this.warp7Fuel.Value = (decimal)engineProperties.FuelConsumption[6];
-                   this.warp8Fuel.Value = (decimal)engineProperties.FuelConsumption[7];
-                   this.warp9Fuel.Value = (decimal)engineProperties.FuelConsumption[8];
-                   this.warp10Fuel.Value = (decimal)engineProperties.FuelConsumption[9];
+                   SetNumber(this.warp1Fuel, engineProperties.FuelConsumption[0]);
+                   SetNumber(this.warp2Fuel, engineProperties.FuelConsumption[1]);
+                   SetNumber(this.warp3Fuel, engineProperties.FuelConsumption[2]);
+                   SetNumber(this.warp4Fuel, engineProperties.FuelConsumption[3]);
+                   SetNumber(this.warp5Fuel, engineProperties.FuelConsumption[4]);
+                   SetNumber(this.warp6Fuel, engineProperties.FuelConsumption[5]);
+                   SetNumber(this.warp7Fuel, engineProperties.FuelConsumption[6]);
+                   SetNumber(this.warp8Fuel, engineProperties.FuelConsumption[7]);
+                   SetNumber(this.warp9Fuel, engineProperties.FuelConsumption[8]);
+                   SetNumber(this.warp10Fuel, engineProperties.FuelConsumption[9]);
         
                    this.labelFreeWarpValue.Text = engineProperties.FreeWarpSpeed.ToString();
         
@@ -932,8 +910,8 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Fuel fuelProperties = selectedComponent.Properties["Fuel"] as Fuel;
         
-                   this.fuelCapacity.Value = (decimal)fuelProperties.Capacity;
-                   this.fuelGeneration.Value = (decimal)fuelProperties.Generation;
+                   SetNumber(this.fuelCapacity, fuelProperties.Capacity);
+                   SetNumber(this.fuelGeneration, fuelProperties.Generation);
         
                    this.propertyTabs.TabPages.Add(tabFuel);
                    this.propertyTabs.SelectedTab = tabFuel;
@@ -943,9 +921,9 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Gate gateProperties = selectedComponent.Properties["Gate"] as Gate;
         
-                   this.safeHullMass.Value = (decimal)gateProperties.SafeHullMass;
+                   SetNumber(this.safeHullMass, gateProperties.SafeHullMass);
                    this.gateMassInfinite.Checked = this.safeHullMass.Value == -1;
-                   this.safeRange.Value = (decimal)gateProperties.SafeRange;
+                   SetNumber(this.safeRange, gateProperties.SafeRange);
                    this.gateRangeInfinite.Checked = this.safeRange.Value == -1;
         
                    this.propertyTabs.TabPages.Add(tabGate);
@@ -955,13 +933,13 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Hull hullProperties = selectedComponent.Properties["Hull"] as Hull;
         
-                   this.hullArmor.Value = (decimal)hullProperties.ArmorStrength;
-                   this.hullFuelCapacity.Value = (decimal)hullProperties.FuelCapacity;
-                   this.hullDockCapacity.Value = (decimal)hullProperties.DockCapacity;
+                   SetNumber(this.hullArmor, hullProperties.ArmorStrength);
+                   SetNumber(this.hullFuelCapacity, hullProperties.FuelCapacity);
+                   SetNumber(this.hullDockCapacity, hullProperties.DockCapacity);
                    this.infiniteDock.Checked = this.hullDockCapacity.Value == -1;
-                   this.alternateRealityMaxPop.Value = (decimal)hullProperties.ARMaxPop;
-                   this.hullCargoCapacity.Value = (decimal)hullProperties.BaseCargo;
-                   this.hullInitiative.Value = (decimal)hullProperties.BattleInitiative;
+                   SetNumber(this.alternateRealityMaxPop, hullProperties.ARMaxPop);
+                   SetNumber(this.hullCargoCapacity, hullProperties.BaseCargo);
+                   SetNumber(this.hullInitiative, hullProperties.BattleInitiative);
         
                    try
                    {
@@ -997,7 +975,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    ProbabilityProperty jammerProperty = selectedComponent.Properties["Jammer"] as ProbabilityProperty;
         
-                   this.deflection.Value = (decimal)jammerProperty.Value;
+                   SetNumber(this.deflection, jammerProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabJammer);
                    this.propertyTabs.SelectedTab = tabJammer;
@@ -1006,7 +984,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    MassDriver driverProperty = selectedComponent.Properties["Mass Driver"] as MassDriver;
         
-                   this.massDriverSpeed.Value = (decimal)driverProperty.Value;
+                   SetNumber(this.massDriverSpeed, driverProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabDriver);
                    this.propertyTabs.SelectedTab = tabDriver;
@@ -1015,13 +993,13 @@ namespace Nova.WinForms.ComponentEditor
                {
                    MineLayer mineLayerProperties = selectedComponent.Properties["Mine Layer"] as MineLayer;
         
-                   this.mineLayingRate.Value = (decimal)mineLayerProperties.LayerRate;
-                   this.mineSafeSpeed.Value = (decimal)mineLayerProperties.SafeSpeed;
-                   this.mineHitChance.Value = (decimal)mineLayerProperties.HitChance;
-                   this.mineDamagePerEngine.Value = (decimal)mineLayerProperties.DamagePerEngine;
-                   this.mineDamagePerRamScoop.Value = (decimal)mineLayerProperties.DamagePerRamScoop;
-                   this.mineMinFleetDamage.Value = (decimal)mineLayerProperties.MinFleetDamage;
-                   this.mineMinRamScoopDamage.Value = (decimal)mineLayerProperties.MinRamScoopDamage;
+                   SetNumber(this.mineLayingRate, mineLayerProperties.LayerRate);
+                   SetNumber(this.mineSafeSpeed, mineLayerProperties.SafeSpeed);
+                   SetNumber(this.mineHitChance, mineLayerProperties.HitChance);
+                   SetNumber(this.mineDamagePerEngine, mineLayerProperties.DamagePerEngine);
+                   SetNumber(this.mineDamagePerRamScoop, mineLayerProperties.DamagePerRamScoop);
+                   SetNumber(this.mineMinFleetDamage, mineLayerProperties.MinFleetDamage);
+                   SetNumber(this.mineMinRamScoopDamage, mineLayerProperties.MinRamScoopDamage);
         
                    this.propertyTabs.TabPages.Add(tabMineLayer);
                    this.propertyTabs.SelectedTab = tabMineLayer;
@@ -1029,7 +1007,7 @@ namespace Nova.WinForms.ComponentEditor
                if (selectedComponent.Properties.ContainsKey("Mine Layer Efficiency"))
                {
                    DoubleProperty mineLayerProperties = selectedComponent.Properties["Mine Layer Efficiency"] as DoubleProperty;
-                   this.mineLayerEfficiency.Value = (decimal)mineLayerProperties.Value;
+                   SetNumber(this.mineLayerEfficiency, mineLayerProperties.Value);
                    this.propertyTabs.TabPages.Add(tabLayerEfficiency);
                    this.propertyTabs.SelectedTab = tabLayerEfficiency;
                }
@@ -1037,7 +1015,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    IntegerProperty robotProperty = selectedComponent.Properties["Mining Robot"] as IntegerProperty;
         
-                   this.miningRate.Value = (decimal)robotProperty.Value;
+                   SetNumber(this.miningRate, robotProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabRobot);
                    this.propertyTabs.SelectedTab = tabRobot;
@@ -1046,7 +1024,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    IntegerProperty adjusterProperty = selectedComponent.Properties["Orbital Adjuster"] as IntegerProperty;
         
-                   this.adjusterRate.Value = (decimal)adjusterProperty.Value;
+                   SetNumber(this.adjusterRate, adjusterProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabOrbitalAdjuster);
                    this.propertyTabs.SelectedTab = tabOrbitalAdjuster;
@@ -1055,7 +1033,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Radiation radiationProperty = selectedComponent.Properties["Radiation"] as Radiation;
         
-                   this.radiation.Value = (decimal)radiationProperty.Value;
+                   SetNumber(this.radiation, radiationProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabRadiation);
                    this.propertyTabs.SelectedTab = tabRadiation;
@@ -1065,8 +1043,8 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Scanner scannerProperties = selectedComponent.Properties["Scanner"] as Scanner;
         
-                   this.normalRange.Value = (decimal)scannerProperties.NormalScan;
-                   this.penetratingRange.Value = (decimal)scannerProperties.PenetratingScan;
+                   SetNumber(this.normalRange, scannerProperties.NormalScan);
+                   SetNumber(this.penetratingRange, scannerProperties.PenetratingScan);
         
                    this.propertyTabs.TabPages.Add(tabScanner);
                    this.propertyTabs.SelectedTab = tabScanner;
@@ -1075,7 +1053,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    IntegerProperty shieldProperty = selectedComponent.Properties["Shield"] as IntegerProperty;
         
-                   this.shield.Value = (decimal)shieldProperty.Value;
+                   SetNumber(this.shield, shieldProperty.Value);
         
                    this.propertyTabs.TabPages.Add(tabShield);
                    this.propertyTabs.SelectedTab = tabShield;
@@ -1084,7 +1062,7 @@ namespace Nova.WinForms.ComponentEditor
                {
                    ProbabilityProperty detectorProoperties = selectedComponent.Properties["Tachyon Detector"] as ProbabilityProperty;
         
-                   this.tachyonDetector.Value = (decimal)detectorProoperties.Value;
+                   SetNumber(this.tachyonDetector, detectorProoperties.Value);
         
                    this.propertyTabs.TabPages.Add(tabTachyonDetector);
                    this.propertyTabs.SelectedTab = tabTachyonDetector;
@@ -1093,9 +1071,9 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Terraform terraformProperties = selectedComponent.Properties["Terraform"] as Terraform;
         
-                   this.gravityMod.Value = (decimal)terraformProperties.MaxModifiedGravity;
-                   this.temperatureMod.Value = (decimal)terraformProperties.MaxModifiedTemperature;
-                   this.radiationMod.Value = (decimal)terraformProperties.MaxModifiedRadiation;
+                   SetNumber(this.gravityMod, terraformProperties.MaxModifiedGravity);
+                   SetNumber(this.temperatureMod, terraformProperties.MaxModifiedTemperature);
+                   SetNumber(this.radiationMod, terraformProperties.MaxModifiedRadiation);
         
                    this.propertyTabs.TabPages.Add(tabTerraforming);
                    this.propertyTabs.SelectedTab = tabTerraforming;
@@ -1109,10 +1087,10 @@ namespace Nova.WinForms.ComponentEditor
                {
                    Weapon weaponProperties = selectedComponent.Properties["Weapon"] as Weapon;
         
-                   this.weaponPower.Value = (decimal)weaponProperties.Power;
-                   this.weaponRange.Value = (decimal)weaponProperties.Range;
-                   this.weaponInitiative.Value = (decimal)weaponProperties.Initiative;
-                   this.weaponAccuracy.Value = (decimal)weaponProperties.Accuracy;
+                   SetNumber(this.weaponPower, weaponProperties.Power);
+                   SetNumber(this.weaponRange, weaponProperties.Range);
+                   SetNumber(this.weaponInitiative, weaponProperties.Initiative);
+                   SetNumber(this.weaponAccuracy, weaponProperties.Accuracy);
                    switch (weaponProperties.Group)
                    {
                        case WeaponType.standardBeam:
@@ -1139,10 +1117,18 @@ namespace Nova.WinForms.ComponentEditor
                    this.propertyTabs.SelectedTab = tabWeapon;
                }
            }
-           catch
+           catch (Exception ex)
            {
-               MessageBox.Show("Error accessing component properties.");
+               Report.Error("Error accessing component properties: " + ex.Message);
            }
+           finally
+           {
+               loading = false;
+           }
+
+           componentDirty = false;
+           UpdateDefenseCover();
+           UpdateSummary();
         }
         
         
@@ -1282,8 +1268,10 @@ namespace Nova.WinForms.ComponentEditor
            // copy the new hull map
            hullMap.Clear();
            hullMap = dialog.HullGrid.ActiveModules;
-        
+
            dialog.Dispose();
+           componentDirty = true;
+           UpdateSummary();
         }
         
         
@@ -1297,46 +1285,38 @@ namespace Nova.WinForms.ComponentEditor
         {
            if (componentDirty)
            {
-               DialogResult reply = MessageBox.Show("Save the current component?", "Caption", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+               DialogResult reply = MessageBox.Show("Save the current component?", "Component Editor", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
                if (reply == DialogResult.Cancel)
                {
+                   e.Cancel = true;
                    return;
                }
                else if (reply == DialogResult.Yes)
                {
                    SaveComponent();
-               }
-           }
-        #if (DEBUG)
-           else
-           {
-               MessageBox.Show("Component not dirty.");
-           }
-        #endif
-           if (fileDirty)
-           {
-               DialogResult reply = MessageBox.Show("Save the current component definition file?", "Caption", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
-               if (reply == DialogResult.Cancel)
-               {
-                   return;
-               }
-               else if (reply == DialogResult.Yes)
-               {
-                   if (!allComponents.Save())
+                   if (componentDirty)
                    {
-                       MessageBox.Show("Failed to save data.");
+                       e.Cancel = true; // the save was refused; stay open
+                       return;
                    }
                }
            }
-           else
+           if (fileDirty)
            {
-        #if (DEBUG)
-               MessageBox.Show("File not dirty.");
-        #endif
+               DialogResult reply = MessageBox.Show("Save the current component definition file?", "Component Editor", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+               if (reply == DialogResult.Cancel)
+               {
+                   e.Cancel = true;
+               }
+               else if (reply == DialogResult.Yes && !allComponents.Save())
+               {
+                   Report.Error("Failed to save data - exit aborted.");
+                   e.Cancel = true;
+               }
            }
         }
-        
-        
+
+
         /// <Summary>
         /// Save the currently selected component.
         /// </Summary>
@@ -1356,10 +1336,38 @@ namespace Nova.WinForms.ComponentEditor
            }
         
            Nova.Common.Components.Component newComponent = new Nova.Common.Components.Component(CommonProperties);
-           newComponent.Type = (ItemType)Enum.Parse(typeof(ItemType), this.componentType.Text);
+           try
+           {
+               newComponent.Type = ItemTypeExtensions.FromDescription(this.componentType.Text);
+           }
+           catch (ArgumentException ex)
+           {
+               Report.Error(ex.Message);
+               return;
+           }
            newComponent.Restrictions = new RaceRestriction(restrictions);
            newComponent.ImageFile = this.componentImage.ImageFile;
+           AddPropertiesFromForm(newComponent);
+
+           allComponents.GetAll[newComponent.Name] = newComponent;
         
+           EditModeOff();
+           fileDirty = true;
+           componentDirty = false;
+        
+           SelectComponent(this.componentType.Text, newComponent.Name);
+        
+           Report.Information("Component design has been saved.");
+        }
+
+
+        /// <Summary>
+        /// Add a property to the component for each property tab showing, with that
+        /// tab's values. Saving uses it, and so does the summary under the description.
+        /// </Summary>
+        /// <param name="newComponent">The component to add the properties to.</param>
+        private void AddPropertiesFromForm(Nova.Common.Components.Component newComponent)
+        {
            if (this.propertyTabs.Contains(tabArmor))
            {
                IntegerProperty armorProperty = new IntegerProperty();
@@ -1402,7 +1410,7 @@ namespace Nova.WinForms.ComponentEditor
            if (this.propertyTabs.Contains(tabCloak))
            {
                ProbabilityProperty cloakProperty = new ProbabilityProperty();
-               cloakProperty.Value = (int)this.cloaking.Value;
+               cloakProperty.Value = (double)this.cloaking.Value;
                newComponent.Properties.Add("Cloak", cloakProperty);
            }
            if (this.propertyTabs.Contains(tabColonization))
@@ -1490,7 +1498,7 @@ namespace Nova.WinForms.ComponentEditor
            if (this.propertyTabs.Contains(tabJammer))
            {
                ProbabilityProperty jammerProperty = new ProbabilityProperty();
-               jammerProperty.Value = (int)this.deflection.Value;
+               jammerProperty.Value = (double)this.deflection.Value;
                newComponent.Properties.Add("Jammer", jammerProperty);
            }
            if (this.propertyTabs.Contains(tabDriver))
@@ -1602,16 +1610,6 @@ namespace Nova.WinForms.ComponentEditor
         
                newComponent.Properties.Add("Weapon", weaponProperty);
            }
-        
-           allComponents.GetAll[newComponent.Name] = newComponent;
-        
-           EditModeOff();
-           fileDirty = true;
-           componentDirty = false;
-        
-           SelectComponent(this.componentType.Text, newComponent.Name);
-        
-           Report.Information("Component design has been saved.");
         }
         
         
@@ -1769,6 +1767,150 @@ namespace Nova.WinForms.ComponentEditor
           this.techRequirements.Value = new TechLevel(0);
           restrictions = new RaceRestriction();
           hullMap = new List<HullModule>();
+        }
+
+
+        /// <Summary>
+        /// Put a figure in a number box, widening the box's limits and decimal places
+        /// if the figure needs it, so a figure from the data is never refused or rounded.
+        /// </Summary>
+        /// <param name="box">The number box.</param>
+        /// <param name="value">The figure.</param>
+        private static void SetNumber(NumericUpDown box, double value)
+        {
+          decimal number = (decimal)value;
+          if (number < box.Minimum)
+          {
+              box.Minimum = number;
+          }
+          if (number > box.Maximum)
+          {
+              box.Maximum = number;
+          }
+
+          int places = 0;
+          decimal rest = Math.Abs(number);
+          while (places < 4 && rest != Math.Truncate(rest))
+          {
+              rest *= 10;
+              places++;
+          }
+          if (places > box.DecimalPlaces)
+          {
+              box.DecimalPlaces = places;
+          }
+
+          box.Value = number;
+        }
+
+
+        /// <Summary>
+        /// Watch every number box, tick box, option and text box on a property tab, so
+        /// that changing one marks the component as edited and refreshes the summary.
+        /// </Summary>
+        /// <param name="parent">A tab page or a group on one.</param>
+        private void WatchForEdits(Control parent)
+        {
+          foreach (Control control in parent.Controls)
+          {
+              if (control is NumericUpDown)
+              {
+                  ((NumericUpDown)control).ValueChanged += PropertyValueChanged;
+              }
+              else if (control is CheckBox)
+              {
+                  ((CheckBox)control).CheckedChanged += PropertyValueChanged;
+              }
+              else if (control is RadioButton)
+              {
+                  ((RadioButton)control).CheckedChanged += PropertyValueChanged;
+              }
+              else if (control is ComboBox || control is TextBox)
+              {
+                  control.TextChanged += PropertyValueChanged;
+              }
+              else
+              {
+                  WatchForEdits(control);
+              }
+          }
+        }
+
+
+        /// <Summary>
+        /// A value on a property tab changed.
+        /// </Summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
+        private void PropertyValueChanged(object sender, EventArgs e)
+        {
+          if (loading)
+          {
+              return;
+          }
+          componentDirty = true;
+          UpdateSummary();
+        }
+
+
+        /// <Summary>
+        /// An "infinite" tick box stands for -1 in its number box. Ticking it puts -1
+        /// in the box and locks it; clearing it unlocks the box at 0.
+        /// </Summary>
+        /// <param name="infinite">The tick box.</param>
+        /// <param name="box">Its number box.</param>
+        private void InfiniteChanged(CheckBox infinite, NumericUpDown box)
+        {
+          if (infinite.Checked)
+          {
+              SetNumber(box, -1);
+              box.Enabled = false;
+          }
+          else
+          {
+              box.Enabled = true;
+              if (box.Value < 0)
+              {
+                  box.Value = 0;
+              }
+          }
+        }
+
+
+        /// <Summary>
+        /// Show how much of a planet 40, 80 and 100 of this defense cover.
+        /// </Summary>
+        private void UpdateDefenseCover()
+        {
+          double each = (double)this.defenseCover1.Value;
+          this.defenseCover40.Text = ComponentInfo.DefenseCoverage(each, 40).ToString("0.00");
+          this.defenseCover80.Text = ComponentInfo.DefenseCoverage(each, 80).ToString("0.00");
+          this.defenseCover100.Text = ComponentInfo.DefenseCoverage(each, 100).ToString("0.00");
+        }
+
+
+        /// <Summary>
+        /// Refresh the box under the description: the part's figures in plain words,
+        /// as the property tabs now stand, then any race restriction.
+        /// </Summary>
+        private void UpdateSummary()
+        {
+          if (loading)
+          {
+              return;
+          }
+
+          Nova.Common.Components.Component preview = new Nova.Common.Components.Component();
+          AddPropertiesFromForm(preview);
+
+          string text = string.Join("\r\n", ComponentInfo.StatLines(preview));
+          string restricted = restrictions == null ? string.Empty : restrictions.ToString();
+          if (!string.IsNullOrEmpty(restricted))
+          {
+              text = text.Length == 0 ? restricted : text + "\r\n\r\n" + restricted;
+          }
+
+          this.restrictionSummary.Text = text;
         }
         
         
