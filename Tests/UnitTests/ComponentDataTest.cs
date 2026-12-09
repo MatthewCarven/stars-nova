@@ -31,8 +31,8 @@ namespace Nova.Tests.UnitTests
     /// </summary>
     /// <remarks>
     /// Every row was checked against two sources: the original game's hull and part tables, and
-    /// FreeStars (vkholodkov/freestars, GPL v2: rules/MyModRules.xml). Each row had one figure
-    /// wrong in Nova; the comment beside it says which, and what Nova had.
+    /// FreeStars (vkholodkov/freestars, GPL v2: rules/MyModRules.xml). Each row had a figure
+    /// wrong or missing in Nova; the comment beside it says which, and what Nova had.
     /// </remarks>
     [TestFixture]
     public class ComponentDataTest
@@ -79,16 +79,134 @@ namespace Nova.Tests.UnitTests
         [TestCase("Beam Deflector", 1, 0, 0, 10, 8)]             // mass was 35
         [TestCase("Super Fuel Tank", 8, 8, 0, 0, 8)]             // mass was 25
         [TestCase("Anti-matter Generator", 10, 8, 3, 3, 10)]     // mass was 0
+        [TestCase("LBU-74 Bomb", 45, 1, 33, 12, 14)]                  // mass was 35
+        [TestCase("Quick Jump 5", 4, 3, 0, 1, 3)]                     // resources were 2
+        [TestCase("Radiating Hydro-Ram Scoop", 10, 3, 2, 9, 8)]       // resources were 12
+        [TestCase("Trans-Galactic Super Scoop", 18, 6, 4, 16, 24)]    // mass was 19
+        [TestCase("Trans-Galactic Mizer Scoop", 11, 5, 2, 13, 20)]    // mass was 19
+        [TestCase("Galaxy Scoop", 8, 4, 2, 9, 12)]                    // mass was 19
+        [TestCase("Ferret Scanner", 2, 2, 0, 8, 36)]                  // mass was 3
+        [TestCase("Dolphin Scanner", 4, 5, 5, 10, 40)]                // mass was 3
+        [TestCase("RNA Scanner", 2, 1, 1, 2, 20)]                     // mass was 5
+        [TestCase("Cheetah Scanner", 4, 3, 1, 13, 50)]                // mass was 5
+        [TestCase("Cow-hide Shield", 1, 2, 0, 2, 5)]                  // was 2 boranium, no germanium
+        [TestCase("Croby Sharmor", 10, 7, 0, 4, 15)]                  // was 3 ironium, 3 germanium, 6 resources
+        [TestCase("Stealth Cloak", 2, 2, 0, 2, 5)]                    // resources were 3
+        [TestCase("Mine Dispenser 50", 30, 2, 12, 10, 55)]            // mass was 25
+        [TestCase("Heavy Dispenser 110", 15, 2, 30, 5, 70)]           // boranium was 20
+        [TestCase("Gravity ±11", 0, 0, 0, 0, 100)]               // was missing
         public void PartFigures(string name, int mass, int ironium, int boranium, int germanium, int resources)
         {
-            Component component = allComponents.Fetch(name);
-            Assert.IsNotNull(component, "components.xml has the " + name);
+            Component component = Fetch(name);
 
             Assert.Multiple(() =>
             {
                 Assert.AreEqual(mass, component.Mass, name + ": mass (kT)");
                 AssertCost(component, ironium, boranium, germanium, resources);
             });
+        }
+
+        /// <summary>
+        /// The tech a part needs: biotechnology, electronics, energy, propulsion, weapons,
+        /// construction.
+        /// </summary>
+        [TestCase("Smart Bomb", 7, 0, 0, 0, 5, 0)]                // biotechnology was electronics
+        [TestCase("Neutron Bomb", 10, 0, 0, 0, 10, 0)]            // biotechnology was electronics
+        [TestCase("Enriched Neutron Bomb", 12, 0, 0, 0, 15, 0)]   // biotechnology was electronics
+        [TestCase("Peerless Bomb", 15, 0, 0, 0, 22, 0)]           // biotechnology was electronics
+        [TestCase("Annihilator Bomb", 17, 0, 0, 0, 26, 0)]        // biotechnology was electronics
+        [TestCase("Energy Dampener", 0, 0, 14, 8, 0, 0)]          // energy was electronics
+        [TestCase("Gravity ±11", 3, 0, 0, 10, 0, 0)]         // was missing
+        [TestCase("Gravity ±15", 4, 0, 0, 16, 0, 0)]         // biotechnology was 3
+        [TestCase("Super Drvier 7", 0, 0, 9, 0, 0, 0)]            // energy was 7
+        public void TechFigures(string name, int biotechnology, int electronics, int energy, int propulsion, int weapons, int construction)
+        {
+            TechLevel tech = Fetch(name).RequiredTech;
+
+            Assert.Multiple(() =>
+            {
+                Assert.AreEqual(biotechnology, tech[TechLevel.ResearchField.Biotechnology], name + ": biotechnology");
+                Assert.AreEqual(electronics, tech[TechLevel.ResearchField.Electronics], name + ": electronics");
+                Assert.AreEqual(energy, tech[TechLevel.ResearchField.Energy], name + ": energy");
+                Assert.AreEqual(propulsion, tech[TechLevel.ResearchField.Propulsion], name + ": propulsion");
+                Assert.AreEqual(weapons, tech[TechLevel.ResearchField.Weapons], name + ": weapons");
+                Assert.AreEqual(construction, tech[TechLevel.ResearchField.Construction], name + ": construction");
+            });
+        }
+
+        /// <summary>
+        /// Who may build a part. The smart and neutron bombs are barred to Inner Strength;
+        /// the Energy Dampener is Space Demolition's own. Nova had no restriction on either.
+        /// </summary>
+        [TestCase("Smart Bomb", "IS", RaceAvailability.not_available)]
+        [TestCase("Neutron Bomb", "IS", RaceAvailability.not_available)]
+        [TestCase("Enriched Neutron Bomb", "IS", RaceAvailability.not_available)]
+        [TestCase("Energy Dampener", "SD", RaceAvailability.required)]
+        public void RaceRestrictions(string name, string trait, RaceAvailability availability)
+        {
+            Assert.AreEqual(availability, Fetch(name).Restrictions.Availability(trait), name + ": " + trait);
+        }
+
+        /// <summary>
+        /// The Lady Finger Bomb kills 0.6% of the population a bomb (it had 0.2%).
+        /// </summary>
+        [Test]
+        public void TheLadyFingerBombKills06Percent()
+        {
+            Bomb bomb = (Bomb)Fetch("Lady Finger Bomb").Properties["Bomb"];
+            Assert.AreEqual(0.6, bomb.PopKill, 1e-9);
+        }
+
+        /// <summary>
+        /// The Robber Baron Scanner sees through to 120 ly (it had 110, description and all).
+        /// </summary>
+        [Test]
+        public void TheRobberBaronScannerPenetrates120LightYears()
+        {
+            Component component = Fetch("Robber Barron Scanner");
+            Scanner scanner = (Scanner)component.Properties["Scanner"];
+
+            Assert.AreEqual(120, scanner.PenetratingScan);
+            StringAssert.Contains("120 ly", component.Description);
+            StringAssert.DoesNotContain("110", component.Description);
+        }
+
+        /// <summary>
+        /// What share of an attack each planetary defense stops, in percent. Laser Battery
+        /// had 25 and Neutron Shield 35.
+        /// </summary>
+        [TestCase("SDI", 1.0)]
+        [TestCase("Missile Battery", 2.0)]
+        [TestCase("Laser Battery", 2.4)]
+        [TestCase("Planetary Shield", 3.0)]
+        [TestCase("Neutron Shield", 3.8)]
+        public void DefenseFigures(string name, double percent)
+        {
+            Defense defense = (Defense)Fetch(name).Properties["Defense"];
+            Assert.AreEqual(percent, defense.Value, 1e-9, name);
+        }
+
+        /// <summary>
+        /// Descriptions say what the part does: the Ferret detects ships up to 185 ly (the text
+        /// said 150), and the Croby Sharmor's read "Hello WorldHello World".
+        /// </summary>
+        [Test]
+        public void DescriptionsMatchTheFigures()
+        {
+            StringAssert.Contains("up to 185 ly", Fetch("Ferret Scanner").Description);
+            StringAssert.DoesNotContain("Hello World", Fetch("Croby Sharmor").Description);
+        }
+
+        /// <summary>
+        /// The Stargate 300/500 sends ships of up to 300 kT up to 500 ly (it had 150 kT and 600 ly).
+        /// </summary>
+        [Test]
+        public void TheStargate300500Takes300KilotonsTo500LightYears()
+        {
+            Gate gate = (Gate)Fetch("Stargate 300/500").Properties["Gate"];
+
+            Assert.AreEqual(300, gate.SafeHullMass);
+            Assert.AreEqual(500, gate.SafeRange);
         }
 
         /// <summary>
@@ -113,6 +231,13 @@ namespace Nova.Tests.UnitTests
             design.Update();
 
             Assert.AreEqual(175 + (2 * 10), design.Mass);
+        }
+
+        private Component Fetch(string name)
+        {
+            Component component = allComponents.Fetch(name);
+            Assert.IsNotNull(component, "components.xml has the " + name);
+            return component;
         }
 
         private static void AssertCost(Component component, int ironium, int boranium, int germanium, int resources)
