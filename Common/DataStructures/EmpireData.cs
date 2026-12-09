@@ -618,8 +618,7 @@ namespace Nova.Common
         /// and the client's red circle agree.
         /// </summary>
         /// <remarks>
-        /// As in the original game (its planet and fleet scanner-range routines, checked in
-        /// the stars-decompile translation) and FreeStars (Planet::GetScanSpace,
+        /// As in the original game and FreeStars (Planet::GetScanSpace,
         /// Fleet::GetScanSpace): a fleet scans as far as its best ship, and a planet as far as
         /// its planetary scanner. No Advanced Scanners doubles both. An Alternate Reality planet
         /// has no planetary scanner and scans by its starbase instead (see StarbaseScanRange),
@@ -713,8 +712,7 @@ namespace Nova.Common
         /// times that, rounded down, and there's no penetrating range.
         /// </summary>
         /// <remarks>
-        /// The original game's planet scanner-range routine (checked in the stars-decompile
-        /// translation; nothing copied): the square root of ten times the population in
+        /// The original game's planet scanner range: the square root of ten times the population in
         /// hundreds; half that penetrating with a starbase hull after the Space Station; with
         /// No Advanced Scanners times 1412 / 1000 and nothing penetrating. FreeStars agrees
         /// (the AR trait's BuiltInScan) except that it doubles the range for NAS, as for any
