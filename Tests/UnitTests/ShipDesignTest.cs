@@ -104,8 +104,9 @@ namespace Nova.Tests.UnitTests
         /// <summary>
         /// Matthew's Frigate Mine Layer, from components.xml: a Frigate (8 kT) with a
         /// Trans-Galactic Fuel Scoop, two Tritanium, three Mine Dispenser 80s and two Ferret
-        /// Scanners. Counting every part, it weighs 243 kT and costs 317 resources. Nova used
-        /// to say 120 kT and 141.
+        /// Scanners. Counting every part, it weighs 241 kT and costs 317 resources. Nova used
+        /// to say 120 kT and 141. (It was 243 kT until the Ferret Scanner's mass was put right:
+        /// 2 kT, not 3.)
         /// </summary>
         [Test]
         public void TheFrigateMineLayerCostsAllItsParts()
@@ -140,7 +141,7 @@ namespace Nova.Tests.UnitTests
             design.Blueprint = frigate;
             design.Update();
 
-            Assert.AreEqual(243, design.Mass, "8 + 19 + 2 x 60 + 3 x 30 + 2 x 3");
+            Assert.AreEqual(241, design.Mass, "8 + 19 + 2 x 60 + 3 x 30 + 2 x 2");
             AssertCost(new Resources(29, 48, 62, 317), design.Cost, "every part counted");
         }
 
