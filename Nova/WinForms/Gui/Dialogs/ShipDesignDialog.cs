@@ -229,7 +229,7 @@ namespace Nova.WinForms.Gui
             Component selection = allComponents.GetAll[item.Text];
             ComponentCost.Value = selection.Cost;
             ComponentMass.Text = selection.Mass.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Description.Text = selection.Description;
+            Description.Text = ComponentInfo.Describe(selection);
 
             if (selection.Type == ItemType.Engine)
             {
@@ -432,7 +432,7 @@ namespace Nova.WinForms.Gui
             shipIcon = AllShipIcons.Data.GetIconBySource(selectedHull.ImageFile);
             HullImage.Image = shipIcon.Image;
 
-            Description.Text = selectedHull.Description;
+            Description.Text = ComponentInfo.Describe(selectedHull);
 
             if (hullProperties.IsStarbase)
             {

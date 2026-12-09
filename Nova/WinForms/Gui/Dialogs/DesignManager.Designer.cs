@@ -171,6 +171,7 @@ namespace Nova.WinForms.Gui
           this.componentSummary.Multiline = true;
           this.componentSummary.Name = "componentSummary";
           this.componentSummary.ReadOnly = true;
+          this.componentSummary.ScrollBars = System.Windows.Forms.ScrollBars.Vertical;
           this.componentSummary.Size = new System.Drawing.Size(326, 81);
           this.componentSummary.TabIndex = 9;
           // 
