@@ -133,6 +133,7 @@
     <Compile Include="UnitTests\ScrapAndColoniseTest.cs" />
     <Compile Include="UnitTests\MinefieldSummaryTest.cs" />
     <Compile Include="UnitTests\ScanningTest.cs" />
+    <Compile Include="UnitTests\StarMapViewTest.cs" />
     <Compile Include="UnitTests\IntelWriterTest.cs" />
     <Compile Include="UnitTests\GravityToleranceTest.cs" />
     <Compile Include="UnitTests\FleetListTest.cs" />
