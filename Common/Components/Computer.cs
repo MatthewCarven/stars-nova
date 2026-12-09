@@ -114,7 +114,9 @@ namespace Nova.Common.Components
             // Sum of two independant probabilities: (1 - ( (1-Accuracy1 ) * (1-Accuracy2) )
             // Using 100.0 as Accuracy is on a 1 to 100 (%) scale not 0 to 1 (normalised) scale
             sum.Accuracy = 100.0 - ((100.0 - op1.Accuracy) * (100.0 - op2.Accuracy) / 100.0);
-            return op1;
+            // This returned op1, so a design with computers in two slots got the first
+            // slot's initiative and accuracy only.
+            return sum;
         }
 
 

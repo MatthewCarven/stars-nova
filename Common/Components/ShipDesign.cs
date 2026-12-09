@@ -354,15 +354,20 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
-        /// Get the total beam deflection capability.
+        /// Get the total beam deflection capability: the percentage of beam damage the
+        /// design's beam deflectors stop.
         /// </summary>
+        /// <remarks>
+        /// This read a "Deflector" property, which no part has (the Beam Deflector's is
+        /// "Beam Deflector"), and the summary never added deflectors up, so it was always 0.
+        /// </remarks>
         public double BeamDeflectors
         {
             get
             {
-                if (Summary.Properties.ContainsKey("Deflector"))
+                if (Summary.Properties.ContainsKey("Beam Deflector"))
                 {
-                    return ((ProbabilityProperty)Summary.Properties["Deflector"]).Value;
+                    return ((ProbabilityProperty)Summary.Properties["Beam Deflector"]).Value;
                 }
                 else
                 {
@@ -821,6 +826,7 @@ namespace Nova.Common.Components
             {
                 // properties that can be summed up to a single property
                 case "Armor":
+                case "Beam Deflector":
                 case "Capacitor":
                 case "Cargo":
                 case "Cloak":

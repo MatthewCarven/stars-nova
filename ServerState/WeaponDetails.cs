@@ -37,10 +37,20 @@ namespace Nova.Server
         public Stack SourceStack;
         public Weapon Weapon;
 
+        /// <summary>
+        /// The initiative this weapon fires at: the firing design's (hull and computers)
+        /// plus the weapon's own. See BattleEngine.FiringInitiative.
+        /// </summary>
+        public int Initiative;
+
+        /// <summary>
+        /// Sorts the highest initiative first, the order Stars! fires in. This used to
+        /// sort by the weapon's own initiative, lowest first.
+        /// </summary>
         public int CompareTo(object rightHandSide)
         {
             WeaponDetails rhs = (WeaponDetails)rightHandSide;
-            return this.Weapon.Initiative.CompareTo(rhs.Weapon.Initiative);
+            return rhs.Initiative.CompareTo(this.Initiative);
         }
 
     }
