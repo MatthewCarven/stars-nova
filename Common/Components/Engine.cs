@@ -77,6 +77,8 @@ namespace Nova.Common.Components
                 this.FuelConsumption[i] = existing.FuelConsumption[i];
             }
             this.RamScoop = existing.RamScoop;
+            this.FastestSafeSpeed = existing.FastestSafeSpeed;
+            this.OptimalSpeed = existing.OptimalSpeed;
         }
 
         #endregion

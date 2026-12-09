@@ -75,5 +75,26 @@ namespace Nova.Common
                 return value.ToString();
             }
         }
+
+        /// <summary>
+        /// The item type a name stands for: its description ("Beam Weapons") or its enum
+        /// name ("BeamWeapons"), as the Component Editor's type list shows one or the other.
+        /// </summary>
+        /// <param name="text">The description or name, in any case.</param>
+        /// <returns>The item type.</returns>
+        /// <exception cref="ArgumentException">If no item type has that description or name.</exception>
+        public static ItemType FromDescription(string text)
+        {
+            foreach (ItemType value in Enum.GetValues(typeof(ItemType)))
+            {
+                if (string.Equals(value.ToDescription(), text, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value.ToString(), text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return value;
+                }
+            }
+
+            throw new ArgumentException("No item type is called \"" + text + "\".");
+        }
     }
 }
