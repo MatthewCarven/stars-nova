@@ -62,15 +62,17 @@ namespace Nova.WinForms.Gui
             fleetSpeed.Text = report.Speed.ToString(System.Globalization.CultureInfo.InvariantCulture);
             fleetImage.Image = report.Icon.Image;
             
+            // "You" for our own fleets, not our race name: another empire's race can have
+            // the same name (an AI's stock Humanoids beside a player's own).
+            fleetOwner.Text = StarMapView.OwnerName(empireState, ownerId);
+
             if (ownerId != empireState.Id)
             {
                 raceIcon.Image = empireState.EmpireReports[ownerId].Icon.Image;
-                fleetOwner.Text = empireState.EmpireReports[ownerId].RaceName;
             }
             else
             {
                 raceIcon.Image = empireState.Race.Icon.Image;
-                fleetOwner.Text = empireState.Race.Name;
             }
         }
 

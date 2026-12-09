@@ -122,7 +122,9 @@ namespace Nova.WinForms.Gui
             }
 
             summaryItem = report;
-            this.summaryFrame.Text = "Summary of " + report.Name;
+
+            // "Summary of Scout #1 (yours)" or "... (Humanoid)": names repeat across empires.
+            this.summaryFrame.Text = "Summary of " + StarMapView.FleetLabel(empireState, report);
             FleetSummary.Location = new Point(5, 15);
             FleetSummary.Value = report;
         }

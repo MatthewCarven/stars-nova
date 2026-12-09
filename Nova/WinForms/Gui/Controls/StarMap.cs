@@ -303,10 +303,15 @@ namespace Nova.WinForms.Gui
             // (5) Stars plus starbases and orbiting fleet indications that are
             // the results of scans.
 
+            Dictionary<string, OrbitRing> orbitRings = StarMapView.OrbitRings(clientState.EmpireState);
+
             foreach (StarIntel report in clientState.EmpireState.StarReports.Values)
             {
                 DrawStar(g, report);
-                DrawOrbitingFleets(g, report);
+
+                OrbitRing ring;
+                orbitRings.TryGetValue(report.Name, out ring);
+                DrawOrbitingFleets(g, report, ring);
             }
 
             // (6) Cursor.
@@ -479,18 +484,23 @@ namespace Nova.WinForms.Gui
 
 
         /// <Summary>
-        /// Add an indication of a starbase (circle) or orbiting fleets (smaller
-        /// circle) or both.
+        /// Add an indication of a starbase (a yellow dot) and of fleets in orbit (a ring:
+        /// blue for yours, red for others', a red ring round a blue one for both).
         /// </Summary>
-        /// <param name="Star">The Star being drawn.</param>
-        private void DrawOrbitingFleets(Graphics g, StarIntel report)
+        /// <remarks>
+        /// Fleets in orbit get no triangle (see DrawFleet), so the ring is their only mark.
+        /// It used to read StarIntel.HasFleetsInOrbit, which nothing ever set.
+        /// </remarks>
+        /// <param name="report">The Star being drawn.</param>
+        /// <param name="ring">Whose fleets orbit it (StarMapView.OrbitRings).</param>
+        private void DrawOrbitingFleets(Graphics g, StarIntel report, OrbitRing ring)
         {
-            NovaPoint position = LogicalToDevice(report.Position);
-            
             if (report == null)
             {
                 return;
             }
+
+            NovaPoint position = LogicalToDevice(report.Position);
 
             if (report.Starbase != null)
             {
@@ -502,11 +512,28 @@ namespace Nova.WinForms.Gui
                     4);
             }
 
-            if (report.HasFleetsInOrbit)
+            // 14 px clears an explored star's 8 px dot.
+            bool yours = (ring & OrbitRing.Yours) != 0;
+            if (yours)
             {
-                int size = 12;
+                DrawRing(g, Color.Blue, position, 14);
+            }
+
+            if ((ring & OrbitRing.Others) != 0)
+            {
+                DrawRing(g, Color.Red, position, yours ? 20 : 14);
+            }
+        }
+
+        /// <Summary>
+        /// Draw a ring of a given size (in pixels) centred on a point in device coordinates.
+        /// </Summary>
+        private void DrawRing(Graphics g, Color color, NovaPoint position, int size)
+        {
+            using (Pen pen = new Pen(color, 2))
+            {
                 g.DrawEllipse(
-                    Pens.White,
+                    pen,
                     position.X - (size / 2),
                     position.Y - (size / 2),
                     size,
@@ -877,8 +904,7 @@ namespace Nova.WinForms.Gui
             NovaPoint click = new NovaPoint(e.X, e.Y);
             position = DeviceToLogical(click);
 
-            List<Mappable> nearObjects = FindNearObjects(position);
-            nearObjects.AddRange(FindNearMinefields(position));
+            List<Mappable> nearObjects = StarMapView.SelectionCycle(clientState.EmpireState, this.visibleMinefields.Values, position);
             if (nearObjects.Count == 0)
             {
                 return;
@@ -916,8 +942,7 @@ namespace Nova.WinForms.Gui
             NovaPoint click = new NovaPoint(e.X, e.Y);
             position = DeviceToLogical(click);
 
-            List<Mappable> nearObjects = FindNearObjects(position);
-            nearObjects.AddRange(FindNearMinefields(position));
+            List<Mappable> nearObjects = StarMapView.SelectionCycle(clientState.EmpireState, this.visibleMinefields.Values, position);
             if (nearObjects.Count == 0)
             {
                 return;
@@ -936,7 +961,11 @@ namespace Nova.WinForms.Gui
                     doneMinefieldSep = true;
                 }
 
-                ToolStripItem menuItem = selectItemMenu.Items.Add(sortableItem.Name);
+                // A fleet says whose it is: names repeat across empires, and so can race names.
+                string text = sortableItem is FleetIntel
+                    ? StarMapView.FleetLabel(clientState.EmpireState, (FleetIntel)sortableItem)
+                    : sortableItem.Name;
+                ToolStripItem menuItem = selectItemMenu.Items.Add(text);
                 menuItem.Click += ContextSelect;
                 menuItem.Tag = sortableItem;
                 if (sortableItem.Type == ItemType.StarIntel)
@@ -988,76 +1017,15 @@ namespace Nova.WinForms.Gui
         }
 
         /// <Summary>
-        /// Provides a list of objects within a certain distance from a position,
-        /// ordered by distance.
+        /// The planets and fleets near a position, planets first, for a waypoint to snap
+        /// to (StarMapView.NearObjects). Clicks to select use StarMapView.SelectionCycle,
+        /// which adds the minefields after them.
         /// </Summary>
         /// <param name="position">Starting Point for the search.</param>
         /// <returns>A list of Fleet and Star objects.</returns>
         private List<Mappable> FindNearObjects(NovaPoint position)
         {
-            List<Mappable> nearObjects = new List<Mappable>();
-
-            foreach (FleetIntel report in clientState.EmpireState.FleetReports.Values)
-            {
-                if (!report.IsStarbase)
-                {
-                    if (PointUtilities.IsNear(report.Position, position))
-                    {
-                        nearObjects.Add(report);
-                    }
-                }
-            }
-
-            foreach (StarIntel report in clientState.EmpireState.StarReports.Values)
-            {
-                if (PointUtilities.IsNear(report.Position, position))
-                {
-                    nearObjects.Add(report);
-                }
-            }
-
-            nearObjects.Sort(ItemSorter);
-            return nearObjects;
-        }
-
-        /// <Summary>
-        /// The minefields on the map whose centre is near a position, for selecting. They
-        /// go after the planets and fleets there, so a click on a mine layer sitting at its
-        /// field's centre picks the fleet first, and clicking again picks the field. They
-        /// aren't in FindNearObjects, so a waypoint never targets one.
-        /// </Summary>
-        /// <param name="position">Starting Point for the search.</param>
-        private List<Mappable> FindNearMinefields(NovaPoint position)
-        {
-            List<Mappable> near = new List<Mappable>();
-            foreach (Minefield minefield in this.visibleMinefields.Values)
-            {
-                if (PointUtilities.IsNear(minefield.Position, position))
-                {
-                    near.Add(minefield);
-                }
-            }
-
-            near.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.Ordinal));
-            return near;
-        }
-
-        private static int ItemSorter(Item x, Item y)
-        {
-            if (x.Type == y.Type)
-            {
-                return x.Name.CompareTo(y.Name);
-            }
-
-            switch (x.Type)
-            {
-                case ItemType.StarIntel:
-                    return y.Type == ItemType.FleetIntel ? -1 : 0;
-                case ItemType.FleetIntel:
-                    return y.Type == ItemType.StarIntel ? 1 : 0;
-                default:
-                    return x.Name.CompareTo(y.Name);
-            }
+            return StarMapView.NearObjects(clientState.EmpireState, position);
         }
 
         /// <Summary>

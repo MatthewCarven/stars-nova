@@ -306,6 +306,7 @@
     <Compile Include="ScanLevel.cs" />
     <Compile Include="DataStructures\StarList.cs" />
     <Compile Include="DataStructures\EmpireIntel.cs" />
+    <Compile Include="DataStructures\StarMapView.cs" />
     <Compile Include="Waypoints\ColoniseTask.cs" />
     <Compile Include="Waypoints\InvadeTask.cs" />
     <Compile Include="Waypoints\IWaypointTask.cs" />
