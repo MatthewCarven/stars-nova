@@ -37,7 +37,34 @@ namespace Nova.Server
     /// </summary>
     public class BattleEngine
     {
-        private readonly Random random = new Random();
+        /// <summary>
+        /// The highest initiative a weapon can fire at (the original game's limit).
+        /// </summary>
+        public const int MaxInitiative = 63;
+
+        /// <summary>
+        /// The most jammers can cut a torpedo's chance to hit, in percent (the original game's limit).
+        /// </summary>
+        public const int MaxJamming = 95;
+
+        /// <summary>
+        /// The most capacitors can raise beam damage to, in percent of the beams' power
+        /// (the original game's limit).
+        /// </summary>
+        public const int MaxCapacitorPercent = 255;
+
+        /// <summary>
+        /// Above this many torpedoes in one salvo, the hits are worked out from the hit
+        /// chance rather than rolled one by one (as in the original game).
+        /// </summary>
+        public const int MaxTorpedoesRolled = 200;
+
+        /// <summary>
+        /// Allowance for rounding when a percentage held as a double is cut to whole percent.
+        /// </summary>
+        private const double Epsilon = 1e-9;
+
+        private readonly Random random;
         private readonly int movementPhasesPerRound = 3;
         private readonly int maxBattleRounds = 16;
         // The above table as a 2d lookup. Note round 8 moved to the first postion as we use battleRound % 8.
@@ -93,9 +120,19 @@ namespace Nova.Server
         /// A <see cref="BattleReport"/> onto which to write the battle results.
         /// </param>
         public BattleEngine(ServerData serverState, BattleReport battleReport)
+            : this(serverState, battleReport, new Random())
+        {
+        }
+
+        /// <summary>
+        /// Creates a new battle engine with the given dice (torpedo hits), so a test can
+        /// script them.
+        /// </summary>
+        public BattleEngine(ServerData serverState, BattleReport battleReport, Random random)
         {
             this.serverState = serverState;
             this.battle = battleReport;
+            this.random = random ?? new Random();
         }
 
         /// <summary>
@@ -263,6 +300,10 @@ namespace Nova.Server
             {             
                 newStack = new Stack(fleet, stackId, token);
                 
+                // Every ship of the stack starts the battle with full shields, as in Stars!.
+                // The token holds the whole stack's shields (it used to hold one ship's).
+                token.Shields = token.Design.Shield * token.Quantity;
+
                 stackList.Add(newStack);
                 
                 stackId++;                
@@ -391,7 +432,7 @@ namespace Nova.Server
                 
                 foreach (WeaponDetails attack in allAttacks)
                 {
-                    ProcessAttack(attack);
+                    ProcessAttack(attack, battlingStacks);
                 }
             }
         }
@@ -606,21 +647,27 @@ namespace Nova.Server
         }
 
         /// <summary>
-        /// Fire weapons at selected targets.
+        /// List every weapon slot of every stack still in the battle, in firing order.
         /// </summary>
+        /// <remarks>
+        /// Weapons fire highest initiative first. A weapon's initiative is its own plus the
+        /// firing design's hull and battle computers (FiringInitiative). The original game
+        /// counts down from the highest initiative; this used to fire the lowest first and
+        /// left out the hull and computers. Equal initiatives keep the order the stacks are
+        /// listed in.
+        /// </remarks>
         /// <param name="battlingStacks">All stacks in the battle.</param>
-        private List<WeaponDetails> GenerateAttacks(List<Stack> battlingStacks)
+        /// <returns>The attacks, highest initiative first.</returns>
+        public List<WeaponDetails> GenerateAttacks(List<Stack> battlingStacks)
         {
-            // First, identify all of the weapons and their characteristics for
-            // every ship stack present at the battle and who they are pointed at.
-
             List<WeaponDetails> allAttacks = new List<WeaponDetails>();
 
             foreach (Stack stack in battlingStacks)
             {
-                if ( ! stack.IsDestroyed) 
+                if (!stack.IsDestroyed)
                 {
-                    // generate an attack for each weapon slot in the Design (all ships in the Token fire weapons in the same slot at the same time)
+                    // One attack for each weapon slot in the design: all ships in the token
+                    // fire the weapons in that slot together.
                     foreach (Weapon weaponSystem in stack.Token.Design.Weapons)
                     {
                         WeaponDetails weapon = new WeaponDetails();
@@ -628,93 +675,155 @@ namespace Nova.Server
                         weapon.SourceStack = stack;
                         weapon.TargetStack = stack.Target;
                         weapon.Weapon = weaponSystem;
+                        weapon.Initiative = FiringInitiative(stack.Token.Design, weaponSystem);
 
                         allAttacks.Add(weapon);
                     }
                 }
             }
-            
-            // Sort the weapon list according to weapon system initiative.
-            allAttacks.Sort();
-            
-            return allAttacks;
+
+            // OrderByDescending keeps equal initiatives in order; List.Sort would not.
+            return allAttacks.OrderByDescending(attack => attack.Initiative).ToList();
         }
 
         /// <summary>
-        /// Attempt an attack.
+        /// Fire one weapon slot, if it has something in reach to fire at.
         /// </summary>
-        /// <param name="allAttacks">A list of WeaponDetails representing a round of attacks.</param>
-        private bool ProcessAttack(WeaponDetails attack)
-        {     
-            // First, check that the target stack we originally identified has not
-            // been destroyed (actually, the stack still exists at this point but
-            // it may have no ship tokens left). In which case, don't bother trying to
-            // fire this weapon system (we'll wait until the next battle clock
-            // "tick" and re-target then).    
-            if (attack.TargetStack == null || attack.TargetStack.IsDestroyed) 
+        /// <param name="attack">The weapon slot, its stack and that stack's target.</param>
+        /// <param name="battlingStacks">All stacks in the battle (a gatling fires at every enemy in reach).</param>
+        /// <returns>True if the weapon fired.</returns>
+        public bool ProcessAttack(WeaponDetails attack, List<Stack> battlingStacks)
+        {
+            if (attack.SourceStack == null || attack.SourceStack.IsDestroyed)
             {
                 return false;
             }
 
-            if (attack.SourceStack == null || attack.SourceStack.IsDestroyed) 
+            int reach = WeaponReach(attack.Weapon, attack.SourceStack.IsStarbase);
+
+            // A gatling hits every enemy stack in reach, not just the target.
+            if (attack.Weapon.Group == WeaponType.gatlingGun)
             {
-                // Report.Error("attacking stack no longer exists");
+                return FireGatling(attack, battlingStacks, reach);
+            }
+
+            // Check that the target stack we picked has not been destroyed since (the stack
+            // still exists but may have no ship tokens left). If it has, hold fire until the
+            // next round, when targets are picked again.
+            if (attack.TargetStack == null || attack.TargetStack.IsDestroyed)
+            {
                 return false;
             }
 
-            // If the target stack is not within the range of this weapon system
-            // then there is no point in trying to fire it.       
-            if (PointUtilities.Distance(attack.SourceStack.Position, attack.TargetStack.Position) > attack.Weapon.Range)
+            int distance = BattleDistance(attack.SourceStack.Position, attack.TargetStack.Position);
+            if (distance > reach)
             {
                 return false;
             }
 
-            // Target is valid; execute attack. 
-            ExecuteAttack(attack);
-            
+            ExecuteAttack(attack, distance);
+
             return true;
         }
 
         /// <summary>
-        /// DischargeWeapon. We know the weapon and we know the target stack so attack.
+        /// Fire a weapon slot at its target, which is in reach.
         /// </summary>
-        /// <param name="ship">The firing stack.</param>
-        /// <param name="details">The weapon being fired.</param>
-        /// <param name="target">The target stack.</param>
-        private void ExecuteAttack(WeaponDetails attack)
+        /// <param name="attack">The weapon slot, its stack and the target.</param>
+        /// <param name="distance">Squares between the two stacks.</param>
+        private void ExecuteAttack(WeaponDetails attack, int distance)
         {
-            // the two stacks involved in the attack          
             Stack attacker = attack.SourceStack;
             Stack target = attack.TargetStack;
-            
-            // Report on the targeting.
-            BattleStepTarget report = new BattleStepTarget();
-            report.StackKey = attack.SourceStack.Key;
-            report.TargetKey = attack.TargetStack.Key;
-            battle.Steps.Add(report);
 
-            // Identify the attack parameters that have to take into account
-            // factors other than the base values (e.g. jammers, capacitors, etc.)
-            double hitPower = CalculateWeaponPower(attacker.Token.Design, attack.Weapon, target.Token.Design);
-            double accuracy = CalculateWeaponAccuracy(attacker.Token.Design, attack.Weapon, target.Token.Design);
+            ReportTarget(attacker, target);
 
             if (attack.Weapon.IsMissile)
             {
-                FireMissile(attacker, target, hitPower, accuracy);
+                FireTorpedoes(attacker, target, attack.Weapon);
             }
             else
             {
-                FireBeam(attacker, target, hitPower);
+                int damage = BeamDamage(
+                    attack.Weapon.Power,
+                    attacker.Token.Quantity,
+                    CapacitorPercent(attacker.Token.Design),
+                    DeflectorPercent(target.Token.Design),
+                    distance,
+                    attack.Weapon.Range);
+                FireBeam(attacker, target, damage, attack.Weapon.Group == WeaponType.shieldSapper);
             }
 
             // If we still have some Armor then the stack hasn't been destroyed
             // yet so this is the end of this shot.
 
             // FIXME (Priority 7) What about losses of a single ship within the token???
-            if (target.Token.Armor <= 0) 
+            if (target.Token.Armor <= 0)
             {
                 DestroyStack(attacker, target);
             }
+        }
+
+        /// <summary>
+        /// Fire a slot of gatling guns at every enemy stack in reach.
+        /// </summary>
+        /// <remarks>
+        /// A gatling hits every enemy token in reach, each for its full damage, and its damage
+        /// does not fall off with distance (the original game's battle code; FreeStars lets it
+        /// fall off like any beam). The firing design's capacitors and each target's
+        /// deflectors count. Nova used to fire it at the one target like any beam.
+        /// </remarks>
+        /// <param name="attack">The gatling slot and its stack.</param>
+        /// <param name="battlingStacks">All stacks in the battle.</param>
+        /// <param name="reach">How far the gatling reaches (WeaponReach).</param>
+        /// <returns>True if it hit anything.</returns>
+        private bool FireGatling(WeaponDetails attack, List<Stack> battlingStacks, int reach)
+        {
+            Stack attacker = attack.SourceStack;
+            bool fired = false;
+
+            foreach (Stack target in battlingStacks)
+            {
+                if (target.IsDestroyed
+                    || !AreEnemies(attacker, target)
+                    || BattleDistance(attacker.Position, target.Position) > reach)
+                {
+                    continue;
+                }
+
+                ReportTarget(attacker, target);
+
+                int damage = BeamDamage(
+                    attack.Weapon.Power,
+                    attacker.Token.Quantity,
+                    CapacitorPercent(attacker.Token.Design),
+                    DeflectorPercent(target.Token.Design),
+                    0,
+                    attack.Weapon.Range);
+                FireBeam(attacker, target, damage, false);
+
+                if (target.Token.Armor <= 0)
+                {
+                    DestroyStack(attacker, target);
+                }
+
+                fired = true;
+            }
+
+            return fired;
+        }
+
+        /// <summary>
+        /// Add a targeting step to the battle report.
+        /// </summary>
+        /// <param name="attacker">The firing stack.</param>
+        /// <param name="target">The stack it fires at.</param>
+        private void ReportTarget(Stack attacker, Stack target)
+        {
+            BattleStepTarget report = new BattleStepTarget();
+            report.StackKey = attacker.Key;
+            report.TargetKey = target.Key;
+            battle.Steps.Add(report);
         }
 
         /// <summary>
@@ -755,10 +864,11 @@ namespace Nova.Server
         /// <summary>
         /// Do beam weapon damage.
         /// </summary>
-        /// <param name="attacker">Token firing the beam.</param>
+        /// <param name="attacker">Stack firing the beam.</param>
         /// <param name="target">Weapon target.</param>
-        /// <param name="hitPower">Damage done by the weapon.</param>
-        private void FireBeam(Stack attacker, Stack target, double hitPower)
+        /// <param name="hitPower">Damage done by the weapon (BeamDamage).</param>
+        /// <param name="shieldsOnly">True for shield sappers, which only damage shields.</param>
+        private void FireBeam(Stack attacker, Stack target, double hitPower, bool shieldsOnly)
         {
             // First we have to take down the shields of the target ship. If
             // there is any power left over from firing this weapon system at the
@@ -767,7 +877,9 @@ namespace Nova.Server
 
             hitPower = DamageShields(attacker, target, hitPower);
 
-            if (target.Token.Shields > 0 || hitPower <= 0)
+            // A sapper never touches armor (the original game's battle code; FreeStars too).
+            // It used to go on into the armor like any beam once the shields were down.
+            if (shieldsOnly || target.Token.Shields > 0 || hitPower <= 0)
             {
                 return;
             }
@@ -778,35 +890,91 @@ namespace Nova.Server
         }
 
         /// <summary>
-        /// Fire a missile weapon system.
+        /// Fire a slot of torpedoes or capital missiles at the target.
         /// </summary>
-        /// <param name="attacker">Token firing the missile.</param>
-        /// <param name="target">Missile weapon target.</param>
-        /// <param name="hitPower">Damage the weapon can do.</param>
-        /// <param name="accuracy">Missile accuracy.</param>
         /// <remarks>
-        /// FIXME (priority 3) - Missile accuracy is not calculated this way in Stars! The effect of computers and jammers must be considered at the same time.
+        /// As in the original game (and FreeStars): every torpedo in the salvo rolls to hit on
+        /// its own (TorpedoHitChance: its accuracy, the firing design's battle computers and
+        /// the target's jammers). A miss still knocks an eighth of its damage off the shields.
+        /// A hit puts half its damage on the shields, and the other half, plus whatever the
+        /// shields could not take, on the armor. Capital missiles do double damage when the
+        /// target's shields are already down. Nova used to roll once for the whole slot,
+        /// ignore computers, jammers and the number of ships, and never double capital
+        /// missiles.
         /// </remarks>
-        private void FireMissile(Stack attacker, Stack target, double hitPower, double accuracy)
+        /// <param name="attacker">Stack firing the torpedoes.</param>
+        /// <param name="target">Their target.</param>
+        /// <param name="weapon">The slot's weapon (its Power covers every torpedo in the slot).</param>
+        private void FireTorpedoes(Stack attacker, Stack target, Weapon weapon)
         {
-            // First, determine if this missile is going to hit or miss (based on
-            // it's accuracy. 
-            // FIXME (priority 4) - This algorithm for determining hit or miss is crude. We need a better one.
+            int torpedoes = weapon.Count * attacker.Token.Quantity;
+            int hitChance = TorpedoHitChance(
+                weapon.Accuracy,
+                ComputerAccuracy(attacker.Token.Design),
+                JammingPercent(target.Token.Design, target.IsStarbase));
+            int hits = CountTorpedoHits(torpedoes, hitChance);
+            int misses = torpedoes - hits;
 
-            int probability = random.Next(0, 100);
+            long damage = weapon.PowerEach;
+            if (weapon.Group == WeaponType.missile && target.Token.Shields <= 0)
+            {
+                damage *= 2;
+            }
 
-            if (accuracy >= probability)
-            {      // A hit
-                double shieldsHit = hitPower / 2;
+            long missDamage = misses * damage / 8;
+            if (missDamage > 0)
+            {
+                DamageShields(attacker, target, missDamage);
+            }
 
-                double armorHit = (hitPower / 2) + DamageShields(attacker, target, shieldsHit); // FIXME (Priority 5) - do double damage if it is a capital ship missile and all shields have been depleted.
+            long halfDamage = hits * damage / 2;
+            if (halfDamage > 0)
+            {
+                double armorHit = halfDamage + DamageShields(attacker, target, halfDamage);
                 DamageArmor(attacker, target, armorHit);
             }
-            else
-            {                              // A miss
-                double minDamage = hitPower / 8;
-                DamageShields(attacker, target, minDamage);
+
+            // TODO (Priority 6) - torpedoes left over once the target is destroyed should go on to another target, as in the original game.
+        }
+
+        /// <summary>
+        /// Roll each torpedo in a salvo to see how many hit.
+        /// </summary>
+        /// <param name="torpedoes">Torpedoes fired.</param>
+        /// <param name="hitChance">The chance each has to hit, in percent (TorpedoHitChance).</param>
+        /// <returns>How many hit.</returns>
+        /// <remarks>
+        /// A torpedo hits when random.Next(100) comes out below the hit chance. A salvo of
+        /// more than 200 is not rolled: torpedoes x hit chance / 100 of them hit, as in the
+        /// original game.
+        /// </remarks>
+        public int CountTorpedoHits(int torpedoes, int hitChance)
+        {
+            if (torpedoes <= 0 || hitChance <= 0)
+            {
+                return 0;
             }
+
+            if (hitChance >= 100)
+            {
+                return torpedoes;
+            }
+
+            if (torpedoes > MaxTorpedoesRolled)
+            {
+                return (int)((long)torpedoes * hitChance / 100);
+            }
+
+            int hits = 0;
+            for (int i = 0; i < torpedoes; i++)
+            {
+                if (random.Next(100) < hitChance)
+                {
+                    hits++;
+                }
+            }
+
+            return hits;
         }
 
         /// <summary>
@@ -866,67 +1034,197 @@ namespace Nova.Server
         }
 
         /// <summary>
-        /// Calculate weapon power. For beam weapons, this damage will dissipate over
-        /// the range of the beam (no dissipation at range 0, 5% dissipation at range 1,
-        /// 10% dissipation at range 2 and 15% at range 3). Also capacitors and
-        /// deflectors will modify the weapon power.
-        ///
-        /// For missiles, the power is simply the base power.
+        /// The initiative a weapon fires at: its own plus the design's hull and battle
+        /// computers, at most MaxInitiative.
         /// </summary>
-        /// <param name="ship">Firing ship.</param>
-        /// <param name="weapon">Firing weapon.</param>
-        /// <param name="target">Ship being fired on.</param>
-        /// <returns>Damage weapon is able to do.</returns>
-        private double CalculateWeaponPower(ShipDesign ship, Weapon weapon, ShipDesign target)
+        /// <param name="design">The firing design.</param>
+        /// <param name="weapon">One of its weapon slots.</param>
+        /// <returns>The firing initiative.</returns>
+        public static int FiringInitiative(ShipDesign design, Weapon weapon)
         {
-            // TODO (priority 5) Stub - just return the base power of weapon. Also need to comment the return value of this function with what defenses have been considered by this (when done).
-            return weapon.Power;
-            /*
-           double weaponPower = weapon.GetPower(ship);
-
-           if (weapon.WeaponType == "Beam") {
-              weaponPower -= Math.Pow(0.9, target.Design.BeamDeflectors);
-
-              switch (weapon.Range) {
-              case 1:
-                 weaponPower *= 0.95;             // 5% reduction
-                 break;
-              case 2:
-                 weaponPower *= 0.9;              // 10% reduction
-                 break;
-              case 3:
-                 weaponPower *= 0.85;             // 15% reduction
-                 break;
-              default:
-                 Report.Error("Unexpected beam range");
-                 break;
-              }
-           }
-
-           return weaponPower;
-             * */
+            return Math.Min(design.Initiative + weapon.Initiative, MaxInitiative);
         }
 
         /// <summary>
-        /// Calculate weapon accuracy. For beam weapons, this is 100%.
-        ///
-        /// For missiles, the chance to hit is based on the base accuracy, the computers
-        /// on the ship and the enemy jammers.
+        /// How many squares apart two places on the battle board are. A diagonal step counts
+        /// as one square, as it does when stacks move (PointUtilities.BattleMoveTo) and in
+        /// the original game. This used to measure a straight line, so a target one square
+        /// away diagonally (1.4) was out of reach of a range 1 beam.
         /// </summary>
-        /// <param name="ship">Attacking ship.</param>
-        /// <param name="weapon">Firing weapon.</param>
-        /// <param name="target">Ship being fired on.</param>
-        /// <returns>Chance that weapon will hit.</returns>
-        private double CalculateWeaponAccuracy(ShipDesign ship, Weapon weapon, ShipDesign target)
+        /// <param name="from">One square.</param>
+        /// <param name="to">The other.</param>
+        /// <returns>The number of squares between them.</returns>
+        public static int BattleDistance(NovaPoint from, NovaPoint to)
         {
-            double weaponAccuracy = weapon.Accuracy;
+            return Math.Max(Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y));
+        }
 
-            if (weapon.IsMissile)
+        /// <summary>
+        /// How far a weapon reaches: its range, and one square more when a starbase fires it
+        /// (the original game's battle code; FreeStars too).
+        /// </summary>
+        /// <param name="weapon">The weapon.</param>
+        /// <param name="firedByStarbase">True if a starbase fires it.</param>
+        /// <returns>The reach in squares.</returns>
+        public static int WeaponReach(Weapon weapon, bool firedByStarbase)
+        {
+            return weapon.Range + (firedByStarbase ? 1 : 0);
+        }
+
+        /// <summary>
+        /// The damage a slot of beam weapons does to one target.
+        /// </summary>
+        /// <param name="power">The slot's power for one ship (Weapon.Power: each beam's power times the beams in the slot).</param>
+        /// <param name="ships">Ships in the firing token.</param>
+        /// <param name="capacitorPercent">The firing design's capacitors, in percent (CapacitorPercent; 100 for none).</param>
+        /// <param name="deflectorPercent">The share the target's deflectors let through, in percent (DeflectorPercent; 100 for none).</param>
+        /// <param name="distance">Squares to the target. Pass 0 for a gatling, whose damage does not fall off.</param>
+        /// <param name="range">The weapon's range (not its reach).</param>
+        /// <returns>The damage.</returns>
+        /// <remarks>
+        /// A beam loses up to 10% of its damage over its range. The original game works it in
+        /// whole numbers in this order: power x ships, x capacitors / 100, x deflectors / 100,
+        /// x (100 - 10 x distance / range) / 100. FreeStars has the same 10% at full range.
+        /// Nova used to fire every beam at its bare power, for one ship whatever the token's
+        /// size, with no capacitors, deflectors or falloff.
+        /// </remarks>
+        public static int BeamDamage(int power, int ships, int capacitorPercent, int deflectorPercent, int distance, int range)
+        {
+            long damage = (long)power * ships;
+
+            if (capacitorPercent != 100)
             {
-                // TODO (priority 6) - computers and jammer stuff needs to go here *************
+                damage = damage * capacitorPercent / 100;
             }
 
-            return weaponAccuracy;
+            if (deflectorPercent < 100)
+            {
+                damage = damage * deflectorPercent / 100;
+            }
+
+            if (distance > 0 && range > 0)
+            {
+                damage = damage * (100 - (10 * distance / range)) / 100;
+            }
+
+            return (int)Math.Min(damage, int.MaxValue);
+        }
+
+        /// <summary>
+        /// A torpedo's chance to hit, in percent.
+        /// </summary>
+        /// <param name="accuracy">The torpedo's own accuracy, in percent.</param>
+        /// <param name="computerAccuracy">The firing design's battle computers (ComputerAccuracy).</param>
+        /// <param name="jamming">The target's jammers (JammingPercent).</param>
+        /// <returns>The chance, 1 to 100 (0 for a torpedo with no accuracy at all).</returns>
+        /// <remarks>
+        /// Computers and jammers cancel each other first. Computers left over take that
+        /// share of the misses away: 100 - (100 - accuracy) x (100 - computers) / 100.
+        /// Jamming left over takes that share of the hits away: accuracy x (100 - jamming) /
+        /// 100. Whole percent, never below 1, as in the original game. For example a Beta
+        /// Torpedo (45%) fired with a Battle Computer (20%) at a ship with a Jammer 10 hits
+        /// 100 - 55 x 90 / 100 = 51% of the time.
+        /// </remarks>
+        public static int TorpedoHitChance(int accuracy, int computerAccuracy, int jamming)
+        {
+            if (accuracy <= 0)
+            {
+                return 0;
+            }
+
+            int net = computerAccuracy - jamming;
+            int hitChance = net >= 0
+                ? 100 - ((100 - accuracy) * (100 - net) / 100)
+                : accuracy * (100 + net) / 100;
+
+            return Math.Max(1, Math.Min(100, hitChance));
+        }
+
+        /// <summary>
+        /// How much the design's battle computers sharpen its torpedoes, in whole percent.
+        /// </summary>
+        /// <param name="design">The firing design.</param>
+        /// <returns>0 to 100.</returns>
+        /// <remarks>
+        /// Each computer takes its share of the misses left (Computer's + and * operators), so
+        /// two Battle Computers (20%) give 36%, as in the original game.
+        /// </remarks>
+        public static int ComputerAccuracy(ShipDesign design)
+        {
+            if (!design.Summary.Properties.ContainsKey("Computer"))
+            {
+                return 0;
+            }
+
+            double accuracy = ((Computer)design.Summary.Properties["Computer"]).Accuracy;
+            return Math.Max(0, Math.Min(100, (int)(accuracy + Epsilon)));
+        }
+
+        /// <summary>
+        /// How much the design's jammers cut the chance of a torpedo hitting it, in whole percent.
+        /// </summary>
+        /// <param name="design">The target's design.</param>
+        /// <param name="isStarbase">True if the target is a starbase.</param>
+        /// <returns>0 to MaxJamming.</returns>
+        /// <remarks>
+        /// Each jammer takes its share of the hits left (ProbabilityProperty's + and *
+        /// operators), so two Jammer 20s give 36%. At most 95%, and a starbase loses a
+        /// quarter of its jamming (the original game's battle code).
+        /// </remarks>
+        public static int JammingPercent(ShipDesign design, bool isStarbase)
+        {
+            int jamming = 0;
+
+            if (design.Summary.Properties.ContainsKey("Jammer"))
+            {
+                double value = ((ProbabilityProperty)design.Summary.Properties["Jammer"]).Value;
+                jamming = 100 - (int)Math.Round(100 - value, MidpointRounding.AwayFromZero);
+                jamming = Math.Max(0, Math.Min(MaxJamming, jamming));
+            }
+
+            if (isStarbase)
+            {
+                jamming -= jamming / 4;
+            }
+
+            return jamming;
+        }
+
+        /// <summary>
+        /// How much the design's capacitors raise its beam damage, as a percentage of the
+        /// beams' power (100 for none).
+        /// </summary>
+        /// <param name="design">The firing design.</param>
+        /// <returns>100 to MaxCapacitorPercent.</returns>
+        /// <remarks>
+        /// Each capacitor adds its share to what is there already (CapacitorProperty's + and *
+        /// operators), so two Energy Capacitors (10%) give 121%. At most 255%, as in the
+        /// original game's battle code.
+        /// </remarks>
+        public static int CapacitorPercent(ShipDesign design)
+        {
+            if (!design.Summary.Properties.ContainsKey("Capacitor"))
+            {
+                return 100;
+            }
+
+            double value = ((CapacitorProperty)design.Summary.Properties["Capacitor"]).Value;
+            return Math.Max(100, Math.Min(MaxCapacitorPercent, (int)(100 + value + Epsilon)));
+        }
+
+        /// <summary>
+        /// The share of beam damage that gets past the design's beam deflectors, in whole
+        /// percent (100 for none).
+        /// </summary>
+        /// <param name="design">The target's design.</param>
+        /// <returns>0 to 100.</returns>
+        /// <remarks>
+        /// Each deflector stops its share of what is left, so two Beam Deflectors (10%) let
+        /// 81% through, as in the original game.
+        /// </remarks>
+        public static int DeflectorPercent(ShipDesign design)
+        {
+            return Math.Max(0, Math.Min(100, (int)(100 - design.BeamDeflectors + Epsilon)));
         }
 
         /// <summary>

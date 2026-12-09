@@ -58,6 +58,13 @@ namespace Nova.Common.Components
         public int Accuracy = 0;
         public WeaponType Group = WeaponType.standardBeam;
 
+        /// <summary>
+        /// How many weapons of this kind this entry stands for. A part is 1; a design's
+        /// slot of three lasers is one entry with Count 3 and three times the Power. The
+        /// battle engine needs the count to roll each torpedo separately, as Stars! does.
+        /// </summary>
+        public int Count = 1;
+
         #region Construction
 
         /// <summary>
@@ -79,6 +86,7 @@ namespace Nova.Common.Components
             this.Initiative = existing.Initiative;
             this.Accuracy = existing.Accuracy;
             this.Group = existing.Group;
+            this.Count = existing.Count;
         }
 
         #endregion
@@ -136,6 +144,7 @@ namespace Nova.Common.Components
                 return;
             }
             Power += ((Weapon)op2).Power;
+            Count += ((Weapon)op2).Count;
         }
 
         /// <summary>
@@ -145,6 +154,7 @@ namespace Nova.Common.Components
         public override void Scale(int scalar)
         {
             Power *= scalar;
+            Count *= scalar;
         }
 
         /// <summary>
@@ -168,6 +178,7 @@ namespace Nova.Common.Components
             }
             Weapon sum = new Weapon(op1);
             sum.Power = op1.Power + op2.Power;
+            sum.Count = op1.Count + op2.Count;
             return sum;
         }
 
@@ -182,6 +193,7 @@ namespace Nova.Common.Components
         {
             Weapon sum = new Weapon(op1);
             sum.Power = op1.Power * scalar;
+            sum.Count = op1.Count * scalar;
             return sum;
         }
 
@@ -302,6 +314,14 @@ namespace Nova.Common.Components
         public bool IsMissile
         {
             get { return Group == WeaponType.torpedo || Group == WeaponType.missile; }
+        }
+
+        /// <summary>
+        /// The power of one weapon of the entry (Power is the whole entry's).
+        /// </summary>
+        public int PowerEach
+        {
+            get { return Count > 0 ? Power / Count : Power; }
         }
 
         #endregion
