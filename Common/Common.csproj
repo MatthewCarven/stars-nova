@@ -217,6 +217,7 @@
     <Compile Include="Components\Capacitor.cs" />
     <Compile Include="Components\Colonizer.cs" />
     <Compile Include="Components\ComponentProperty.cs" />
+    <Compile Include="Components\ComponentInfo.cs" />
     <Compile Include="Components\Defense.cs" />
     <Compile Include="Components\MassDriver.cs" />
     <Compile Include="Components\Radiation.cs" />
