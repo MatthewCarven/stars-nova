@@ -550,6 +550,35 @@ namespace Nova.Server
                     empire.TemporaryFleets.Clear();
                 }
             }
+
+            DropReportsOfFleetsGone();
+        }
+
+        /// <summary>
+        /// Remove every empire's reports of fleets that no longer exist.
+        /// </summary>
+        /// <remarks>
+        /// A fleet can go in many ways: destroyed, colonised, scrapped, merged away, or lost
+        /// with a deleted design. Each removes the fleet and its owner's report (RemoveFleet
+        /// does nothing for an empire that doesn't own the fleet), and a merge removes its
+        /// fleet before this runs. So other empires' reports used to stay. In Matthew's game
+        /// an AI's report of a colony ship that had colonised kept going, with no ships, and
+        /// every save reported "EmpireData.ToXml(): Fleet New Fleet #85 contains no ships."
+        /// CleanupFleets runs after the orders are read, after the fleets move and after
+        /// battles, so this catches every way.
+        /// </remarks>
+        public void DropReportsOfFleetsGone()
+        {
+            HashSet<long> fleets = new HashSet<long>(IterateAllFleets().Select(fleet => fleet.Key));
+
+            foreach (EmpireData empire in AllEmpires.Values)
+            {
+                List<long> gone = empire.FleetReports.Keys.Where(key => !fleets.Contains(key)).ToList();
+                foreach (long key in gone)
+                {
+                    empire.FleetReports.Remove(key);
+                }
+            }
         }
 
         // See if the fleet is orbiting a star

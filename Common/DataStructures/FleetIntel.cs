@@ -213,7 +213,12 @@ namespace Nova.Common
                 Speed       = fleet.Speed;
                 InOrbit     = (fleet.InOrbit == null) ? false : true;
                 IsStarbase  = fleet.IsStarbase;
-                Composition = fleet.Composition;                                
+
+                // The owner's report follows the fleet. Anyone else's keeps what was seen, as a
+                // report read back from a file does. It used to hold the fleet's own
+                // Composition, so in a console left running it followed the fleet for years
+                // after it was last seen, and was left with no ships when the fleet went.
+                Composition = scan >= ScanLevel.Owned ? fleet.Composition : CopyOf(fleet.Composition);
             }
             
             // If in the same position.
@@ -233,6 +238,23 @@ namespace Nova.Common
             }    
         }
         
+        /// <summary>
+        /// A copy of a fleet's ships, token by token, so that later changes to the fleet
+        /// don't reach the report.
+        /// </summary>
+        private static Dictionary<long, ShipToken> CopyOf(Dictionary<long, ShipToken> composition)
+        {
+            Dictionary<long, ShipToken> copy = new Dictionary<long, ShipToken>();
+            foreach (KeyValuePair<long, ShipToken> entry in composition)
+            {
+                ShipToken token = new ShipToken(entry.Value.Design, entry.Value.Quantity, entry.Value.Armor);
+                token.Shields = entry.Value.Shields;
+                copy.Add(entry.Key, token);
+            }
+
+            return copy;
+        }
+
         /// <summary>
         /// Create an XmlElement representation of the fleet report for saving.
         /// </summary>
