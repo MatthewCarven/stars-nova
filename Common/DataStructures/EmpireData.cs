@@ -391,6 +391,10 @@ namespace Nova.Common
                     // This has been added to avoid the crash, but still let us know if zero ship fleets get this far, so we can find the cause.
                     // Dan 04 May 17 - this is triggered after a battle (and each turn there after) in Rev# 871
                     // Dan 04 May 17 - I think I fixed this with Rev# 872 by updating the attacker's fleet reports after combat.
+                    // 2026-12-10: it fired for an AI's report of a colony ship that had colonised. Every empire's
+                    // reports of fleets that are gone are now dropped each turn (ServerData.DropReportsOfFleetsGone),
+                    // and another empire's report is a copy (FleetIntel.Update), so this should no longer fire.
+                    // If it does, something new is leaving an empty fleet or report behind: it stays a dialog.
                     Report.Error("EmpireData.ToXml(): Fleet " + report.Name + " contains no ships.");
                 }
             }
