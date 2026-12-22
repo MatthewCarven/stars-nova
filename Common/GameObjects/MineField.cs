@@ -85,6 +85,11 @@ namespace Nova.Common
         /// </summary>
         public const double SpeedTrapHitChance = 0.035;
 
+        /// <summary>
+        /// A speed trap loses only this fraction of a sweeper's rate: 1 in 3.
+        /// </summary>
+        public const int SpeedTrapSweepDivisor = 3;
+
         public int NumberOfMines;
         public int SafeSpeed = 4;
         public MineType MineType = MineType.Standard;
@@ -157,6 +162,59 @@ namespace Nova.Common
             double rate = Math.Min(MaxDecayRate, BaseDecayRate + (PlanetDecayRate * planetsInside));
             int lost = Math.Max(MinimumDecay, (int)Math.Floor((NumberOfMines * rate) + 0.5));
             return Math.Min(Math.Max(0, NumberOfMines), lost);
+        }
+
+        /// <summary>
+        /// How many of this field's mines a sweeper with this rate clears in a year: the whole
+        /// rate from a standard or heavy field, a third of it (rounded down) from a speed trap.
+        /// </summary>
+        /// <param name="sweepRate">The sweeper's mines a year (Fleet.MinesSweptPerYear).</param>
+        public int MinesSweptAtRate(int sweepRate)
+        {
+            if (sweepRate <= 0)
+            {
+                return 0;
+            }
+            return MineType == MineType.SpeedTrap ? sweepRate / SpeedTrapSweepDivisor : sweepRate;
+        }
+
+        /// <summary>
+        /// The fewest mines sweeping from a point can leave. The field shrinks only until its
+        /// edge passes the sweeper, which is then just outside it: a field is the points no
+        /// further from its centre than the square root of its mines, so that is one mine short
+        /// of the sweeper's distance squared. A sweeper at the centre can clear the field.
+        /// </summary>
+        /// <param name="sweeper">Where the sweeper is.</param>
+        public int FewestMinesAfterSweepingFrom(NovaPoint sweeper)
+        {
+            double fewest = PointUtilities.DistanceSquare(Position, sweeper) - 1;
+            return (int)Math.Max(0, Math.Min(NumberOfMines, fewest));
+        }
+
+        /// <summary>
+        /// A year's sweeping by one fleet or starbase at a point inside the field. It takes
+        /// MinesSweptAtRate, but no more than leaves FewestMinesAfterSweepingFrom. A sweeper
+        /// outside the field sweeps nothing. A field swept to 0 mines is gone (the sweeping
+        /// step removes it).
+        /// </summary>
+        /// <remarks>
+        /// Sources: FreeStars' MineField::Sweep (no further than the sweeper's distance) and its
+        /// rules' SweepDivisor of 3 for speed traps; craig-stars' Minefield.sweep agrees on both.
+        /// </remarks>
+        /// <param name="sweeper">Where the sweeper is.</param>
+        /// <param name="sweepRate">The sweeper's mines a year (Fleet.MinesSweptPerYear).</param>
+        /// <returns>How many mines were swept.</returns>
+        public int Sweep(NovaPoint sweeper, int sweepRate)
+        {
+            if (NumberOfMines <= 0 || !Contains(sweeper))
+            {
+                return 0;
+            }
+
+            int left = Math.Max(FewestMinesAfterSweepingFrom(sweeper), NumberOfMines - MinesSweptAtRate(sweepRate));
+            int swept = NumberOfMines - left;
+            NumberOfMines = left;
+            return swept;
         }
 
         /// <summary>

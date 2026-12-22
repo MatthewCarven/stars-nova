@@ -129,6 +129,7 @@
     <Compile Include="TurnSteps\MineLayingStep.cs" />
     <Compile Include="TurnSteps\RemoteMiningStep.cs" />
     <Compile Include="TurnSteps\MinefieldDecayStep.cs" />
+    <Compile Include="TurnSteps\MineSweepingStep.cs" />
     <Compile Include="TurnSteps\ScrapFleetStep.cs" />
     <Compile Include="TurnSteps\StarUpdateStep.cs" />
     <Compile Include="VictoryCheck.cs" />

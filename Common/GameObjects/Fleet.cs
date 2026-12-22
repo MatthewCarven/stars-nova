@@ -306,6 +306,20 @@ namespace Nova.Common
                 return tokens.Values.Sum(token => token.Design.MiningRate * token.Quantity);
             }
         }
+
+        /// <summary>
+        /// How many mines this fleet sweeps in a year: each ship's sweep, times the number of
+        /// those ships (see ShipDesign.MinesSweptPerYear). A speed trap loses only a third of
+        /// it (Minefield.MinesSweptAtRate).
+        /// </summary>
+        public int MinesSweptPerYear
+        {
+            get
+            {
+                long mines = tokens.Values.Sum(token => (long)token.Design.MinesSweptPerYear * token.Quantity);
+                return (int)Math.Min(int.MaxValue, mines);
+            }
+        }
         
         /// <summary>
         /// Return the penetrating range scan capability of the fleet.

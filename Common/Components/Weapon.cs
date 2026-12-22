@@ -52,6 +52,11 @@ namespace Nova.Common.Components
     [Serializable]
     public class Weapon : ComponentProperty
     {
+        /// <summary>
+        /// A gatling sweeps mines as if its range were this much more.
+        /// </summary>
+        public const int GatlingSweepRangeBonus = 2;
+
         public int Power = 0;
         public int Range = 0;
         public int Initiative = 0;
@@ -322,6 +327,35 @@ namespace Nova.Common.Components
         public int PowerEach
         {
             get { return Count > 0 ? Power / Count : Power; }
+        }
+
+        /// <summary>
+        /// How many mines this entry sweeps in a year, as in Stars!: a beam sweeps its power
+        /// times the square of its range. A gatling sweeps as if its range were
+        /// GatlingSweepRangeBonus more (range 2 as range 4), and a starbase's beams reach one
+        /// square further, as in battle. Sappers, torpedoes and missiles sweep nothing, and
+        /// capacitors don't count. Power is the whole entry's, so a slot of three lasers
+        /// sweeps three times what one does.
+        /// </summary>
+        /// <remarks>
+        /// Sources: "Changes to battle for Stars! 2.5" (1996): each beam sweeps damage x
+        /// range x range, gatlings as if range 4. FreeStars' Component::GetSweeping and
+        /// craig-stars agree; FreeStars also gives the starbase's extra square.
+        /// </remarks>
+        /// <param name="onStarbase">True if a starbase carries it.</param>
+        public int MinesSweptPerYear(bool onStarbase)
+        {
+            int reach = Range + (onStarbase ? 1 : 0);
+            switch (Group)
+            {
+                case WeaponType.standardBeam:
+                    return Power * reach * reach;
+                case WeaponType.gatlingGun:
+                    reach += GatlingSweepRangeBonus;
+                    return Power * reach * reach;
+                default:
+                    return 0;
+            }
         }
 
         #endregion

@@ -559,6 +559,30 @@ namespace Nova.Common.Components
                 return robots == null ? 0 : robots.Value;
             }
         }
+
+        /// <summary>
+        /// How many mines this ship sweeps in a year: every beam weapon's sweep added up (see
+        /// Weapon.MinesSweptPerYear). A starbase's beams reach one square further.
+        /// </summary>
+        public int MinesSweptPerYear
+        {
+            get
+            {
+                Update();
+                if (Weapons == null || Weapons.Count == 0)
+                {
+                    return 0;
+                }
+
+                bool starbase = IsStarbase;
+                int mines = 0;
+                foreach (Weapon weapon in Weapons)
+                {
+                    mines += weapon.MinesSweptPerYear(starbase);
+                }
+                return mines;
+            }
+        }
         
         /// <summary>
         /// Get if this ship has weapons.

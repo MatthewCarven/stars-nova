@@ -149,6 +149,7 @@
     <Compile Include="UnitTests\MinefieldHitTest.cs" />
     <Compile Include="UnitTests\MinefieldScenario.cs" />
     <Compile Include="UnitTests\MinefieldTurnTest.cs" />
+    <Compile Include="UnitTests\MineSweepingTest.cs" />
     <Compile Include="UnitTests\WaypointTaskTest.cs" />
     <Compile Include="UnitTests\ResearchTest.cs" />
     <Compile Include="IntegrationTests\BattleReportTests.cs" />

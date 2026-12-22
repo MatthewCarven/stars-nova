@@ -138,10 +138,11 @@ namespace Nova.Server
             serverState.CleanupFleets();
 
             // As in Stars!, remote mining comes once battles are over, then mines are laid,
-            // and then every minefield decays.
+            // then every minefield decays, and then armed fleets sweep the fields they are in.
             remoteMining.Process(serverState);
             mineLaying.Process(serverState);
             new MinefieldDecayStep().Process(serverState);
+            new MineSweepingStep().Process(serverState);
 
             victoryCheck.Victor();
 
