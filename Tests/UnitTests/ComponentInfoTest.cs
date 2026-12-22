@@ -304,6 +304,15 @@ namespace Nova.Tests.UnitTests
             Assert.AreEqual(expected, Text(Part("Overthruster", "Battle Movement", new DoubleProperty(value))));
         }
 
+        [TestCase("Maneuvering Jet", "Battle speed +0.25")]
+        [TestCase("Overthruster", "Battle speed +0.5")]
+        public void TheGamesJetsSayHowMuchFasterTheyGo(string partName, string expected)
+        {
+            Component part = new AllComponents().Fetch(partName);
+            Assert.IsNotNull(part, "components.xml has the " + partName);
+            Assert.AreEqual(expected, Text(part));
+        }
+
         [Test]
         public void ElectricalParts()
         {

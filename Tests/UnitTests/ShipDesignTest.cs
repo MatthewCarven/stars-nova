@@ -145,6 +145,100 @@ namespace Nova.Tests.UnitTests
             AssertCost(new Resources(29, 48, 62, 317), design.Cost, "every part counted");
         }
 
+        /// <summary>
+        /// Maneuvering jets and overthrusters add to a ship's battle speed, and every part
+        /// fitted counts: in Stars! a jet adds 0.25 and an overthruster 0.5 (FreeStars'
+        /// SpeedBonus, summed over the ship; craig-stars' MovementBonus of 1 and 2 quarters).
+        /// The design's totals used to drop "Battle Movement" (they summed a "Movement" key,
+        /// which no part has), so jets did nothing in battle.
+        /// </summary>
+        /// <remarks>
+        /// The parts here weigh nothing, so only the jets change between the two designs.
+        /// </remarks>
+        [TestCase(0.25, 1, 0.25)]
+        [TestCase(0.25, 3, 0.75)]
+        [TestCase(0.5, 1, 0.5)]
+        [TestCase(0.5, 2, 1.0)]
+        public void JetsAddToBattleSpeed(double perPart, int count, double expected)
+        {
+            ShipDesign plain = MakeMovingDesign(7);
+            ShipDesign jetted = MakeMovingDesign(7, new HullModule { AllocatedComponent = MakeJet(perPart), ComponentCount = count, ComponentMaximum = 3, ComponentType = "Mechanical" });
+
+            Assert.AreEqual(expected, ((DoubleProperty)jetted.Summary.Properties["Battle Movement"]).Value, "the design's total");
+            Assert.AreEqual(plain.BattleSpeed + expected, jetted.BattleSpeed);
+        }
+
+        /// <summary>
+        /// Jets in different slots add up: two maneuvering jets and an overthruster give 1.0.
+        /// </summary>
+        [Test]
+        public void JetsInTwoSlotsAddUp()
+        {
+            ShipDesign plain = MakeMovingDesign(7);
+            ShipDesign jetted = MakeMovingDesign(
+                7,
+                new HullModule { AllocatedComponent = MakeJet(0.25), ComponentCount = 2, ComponentMaximum = 2, ComponentType = "Mechanical" },
+                new HullModule { AllocatedComponent = MakeJet(0.5), ComponentCount = 1, ComponentMaximum = 1, ComponentType = "Mechanical" });
+
+            Assert.AreEqual(1.0, ((DoubleProperty)jetted.Summary.Properties["Battle Movement"]).Value);
+            Assert.AreEqual(plain.BattleSpeed + 1.0, jetted.BattleSpeed);
+        }
+
+        /// <summary>
+        /// Jets can't take a ship past Stars!' top battle speed of 2.5.
+        /// </summary>
+        [Test]
+        public void JetsStopAtTheTopBattleSpeed()
+        {
+            ShipDesign design = MakeMovingDesign(10, new HullModule { AllocatedComponent = MakeJet(0.5), ComponentCount = 4, ComponentMaximum = 4, ComponentType = "Mechanical" });
+
+            Assert.AreEqual(2.5, design.BattleSpeed);
+        }
+
+        /// <summary>
+        /// A design with no jets has no battle movement to add.
+        /// </summary>
+        [Test]
+        public void NoJetsMeansNoBattleMovement()
+        {
+            Assert.IsFalse(MakeMovingDesign(7).Summary.Properties.ContainsKey("Battle Movement"));
+        }
+
+        /// <summary>
+        /// A light ship hull (10 kT) with one massless engine of the given optimal speed, and the
+        /// given extra slots. Updated twice, as the game does, to show nothing is counted twice.
+        /// </summary>
+        private static ShipDesign MakeMovingDesign(int optimalSpeed, params HullModule[] extraModules)
+        {
+            Component engine = new Component();
+            engine.Name = "Test Engine";
+            engine.Type = ItemType.Engine;
+            engine.Properties.Add("Engine", new Engine { OptimalSpeed = optimalSpeed });
+
+            Hull hull = MakeHull();
+            hull.FuelCapacity = 100; // a hull with no fuel is a starbase, which never moves in battle
+            hull.Modules.Add(new HullModule { AllocatedComponent = engine, ComponentCount = 1, ComponentMaximum = 1, ComponentType = "Engine" });
+            hull.Modules.AddRange(extraModules);
+
+            ShipDesign design = new ShipDesign(1);
+            design.Blueprint = new Component();
+            design.Blueprint.Mass = 10;
+            design.Blueprint.Properties.Add("Hull", hull);
+
+            design.Update();
+            design.Update();
+            return design;
+        }
+
+        private static Component MakeJet(double movement)
+        {
+            Component jet = new Component();
+            jet.Name = "Test Jet " + movement;
+            jet.Type = ItemType.Mechanical;
+            jet.Properties.Add("Battle Movement", new DoubleProperty(movement));
+            return jet;
+        }
+
         private static void AssertCost(Resources expected, Resources actual, string what)
         {
             Assert.AreEqual(expected.Ironium, actual.Ironium, what + ": ironium");

@@ -308,6 +308,61 @@ namespace Nova.Tests.UnitTests
             Assert.AreEqual(175 + (2 * 10), design.Mass);
         }
 
+        /// <summary>
+        /// The jets' battle movement: Maneuvering Jet +0.25, Overthruster +0.5 (FreeStars'
+        /// SpeedBonus; craig-stars' MovementBonus of 1 and 2 quarters). Both were 0.
+        /// </summary>
+        [TestCase("Maneuvering Jet", 0.25)]
+        [TestCase("Overthruster", 0.5)]
+        public void JetFigures(string name, double movement)
+        {
+            Component jet = Fetch(name);
+
+            Assert.IsTrue(jet.Properties.ContainsKey("Battle Movement"), name + " has a Battle Movement property");
+            Assert.AreEqual(movement, ((DoubleProperty)jet.Properties["Battle Movement"]).Value);
+        }
+
+        /// <summary>
+        /// A Frigate with a Long Hump 6 moves faster in battle with two jets in its general
+        /// purpose slot: 0.5 faster with maneuvering jets, 1.0 with overthrusters. It stays
+        /// under 70 kT, so the jets' own mass slows it by nothing.
+        /// </summary>
+        [TestCase("Maneuvering Jet", 0.5)]
+        [TestCase("Overthruster", 1.0)]
+        public void TwoJetsSpeedUpAFrigate(string jetName, double faster)
+        {
+            ShipDesign plain = Frigate(null, 0);
+            ShipDesign jetted = Frigate(jetName, 2);
+
+            Assert.AreEqual(plain.BattleSpeed + faster, jetted.BattleSpeed);
+        }
+
+        /// <summary>
+        /// A Frigate with a Long Hump 6, and the given number of a part in its general purpose slot.
+        /// </summary>
+        private ShipDesign Frigate(string partName, int count)
+        {
+            Component hullComponent = new Component(Fetch("Frigate"));
+            Hull hull = (Hull)hullComponent.Properties["Hull"];
+
+            HullModule engine = hull.Modules.Find(module => module.ComponentType == "Engine");
+            engine.AllocatedComponent = Fetch("Long Hump 6");
+            engine.ComponentCount = 1;
+
+            if (partName != null)
+            {
+                HullModule general = hull.Modules.Find(module => module.ComponentType == "General Purpose");
+                general.AllocatedComponent = Fetch(partName);
+                general.ComponentCount = count;
+            }
+
+            ShipDesign design = new ShipDesign(1);
+            design.Name = "Jet Frigate";
+            design.Blueprint = hullComponent;
+            design.Update();
+            return design;
+        }
+
         private Component Fetch(string name)
         {
             Component component = allComponents.Fetch(name);

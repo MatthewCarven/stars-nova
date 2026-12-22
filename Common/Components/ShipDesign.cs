@@ -850,6 +850,7 @@ namespace Nova.Common.Components
             {
                 // properties that can be summed up to a single property
                 case "Armor":
+                case "Battle Movement":
                 case "Beam Deflector":
                 case "Capacitor":
                 case "Cargo":
@@ -860,7 +861,6 @@ namespace Nova.Common.Components
                 case "Fuel":
                 case "Jammer":
                 case "Mining Robot":
-                case "Movement":
                 case "Orbital Adjuster":
                 case "Radiation":
                 case "Robot":
