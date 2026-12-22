@@ -54,11 +54,47 @@ namespace Nova.Tests.UnitTests
         public void BeamWeaponShowsPowerRangeAndInitiative()
         {
             Weapon laser = new Weapon { Power = 10, Range = 1, Initiative = 9, Accuracy = 100, Group = WeaponType.standardBeam };
-            Assert.AreEqual("Beam weapon: power 10, range 1, initiative 9", Text(Part("Laser", "Weapon", laser)));
+            Assert.AreEqual("Beam weapon: power 10, range 1, initiative 9, sweeps 10 mines a year", Text(Part("Laser", "Weapon", laser)));
+        }
+
+        /// <summary>
+        /// A beam's line ends with the mines it sweeps (power x range x range, a gatling as if
+        /// its range were 2 more). A beam of range 0 sweeps none on a ship, so says nothing.
+        /// </summary>
+        [TestCase(WeaponType.standardBeam, 3, "Beam weapon: power 82, range 3, initiative 14, sweeps 738 mines a year")]
+        [TestCase(WeaponType.standardBeam, 0, "Beam weapon: power 82, range 0, initiative 14")]
+        [TestCase(WeaponType.gatlingGun, 2, "Gatling beam weapon: power 82, range 2, initiative 14, sweeps 1312 mines a year")]
+        public void ABeamSaysHowManyMinesItSweeps(WeaponType kind, int range, string expected)
+        {
+            Weapon weapon = new Weapon { Power = 82, Range = range, Initiative = 14, Accuracy = 100, Group = kind };
+            Assert.AreEqual(expected, Text(Part("Weapon", "Weapon", weapon)));
+        }
+
+        /// <summary>
+        /// The Component Editor's weapon tab: the year's sweep on a ship, then on a starbase,
+        /// whose beams reach a square further.
+        /// </summary>
+        [TestCase("Laser", "Mines swept a year: 10\r\nOn a starbase: 40")]
+        [TestCase("Gatling Gun", "Mines swept a year: 496\r\nOn a starbase: 775")]
+        [TestCase("Blackjack", "Mines swept a year: 0\r\nOn a starbase: 90")]
+        [TestCase("Alpha Torpedo", "Mines swept a year: none")]
+        [TestCase("Jihad Missile", "Mines swept a year: none")]
+        [TestCase("Pulsed Sapper", "Mines swept a year: none")]
+        public void TheEditorShowsTheGamesWeaponsSweep(string partName, string expected)
+        {
+            Component part = new AllComponents().Fetch(partName);
+            Assert.IsNotNull(part, "components.xml has the " + partName);
+            Assert.AreEqual(expected, ComponentInfo.MinesSweptText(part.Properties["Weapon"] as Weapon));
+        }
+
+        [Test]
+        public void APartWithNoWeaponJustSaysMinesSwept()
+        {
+            Assert.AreEqual("Mines swept", ComponentInfo.MinesSweptText(null));
         }
 
         [TestCase(WeaponType.shieldSapper, "Shield sapper: power 82, range 3, initiative 14")]
-        [TestCase(WeaponType.gatlingGun, "Gatling beam weapon: power 82, range 3, initiative 14")]
+        [TestCase(WeaponType.gatlingGun, "Gatling beam weapon: power 82, range 3, initiative 14, sweeps 2050 mines a year")]
         [TestCase(WeaponType.torpedo, "Torpedo: power 82, range 3, initiative 14, accuracy 100%")]
         [TestCase(WeaponType.missile, "Capital missile: power 82, range 3, initiative 14, accuracy 100%")]
         public void WeaponKinds(WeaponType kind, string expected)
@@ -329,6 +365,21 @@ namespace Nova.Tests.UnitTests
                 Text(Part("Terraformer", "Terraform", new Terraform { MaxModifiedGravity = 7, MaxModifiedRadiation = 3 })));
         }
 
+        /// <summary>
+        /// The game's terraformers read as their names say: "Gravity ±7" moves gravity up to
+        /// 7%, "Total ±10" all three up to 10% each. They had no figures at all before.
+        /// </summary>
+        [TestCase("Gravity \u00b17", "Terraforms gravity by up to 7%")]
+        [TestCase("Temp \u00b111", "Terraforms temperature by up to 11%")]
+        [TestCase("Radiation \u00b115", "Terraforms radiation by up to 15%")]
+        [TestCase("Total \u00b110", "Terraforms gravity, temperature and radiation by up to 10% each")]
+        public void TheGamesTerraformersSayWhatTheyMove(string partName, string expected)
+        {
+            Component part = new AllComponents().Fetch(partName);
+            Assert.IsNotNull(part, "components.xml has the " + partName);
+            Assert.AreEqual(expected, Text(part));
+        }
+
         [Test]
         public void PartWithNoPropertiesHasNoLines()
         {
@@ -356,7 +407,7 @@ namespace Nova.Tests.UnitTests
         {
             Component part = Part("Laser", "Weapon", new Weapon { Power = 10, Range = 1, Initiative = 9, Accuracy = 100 });
             part.Description = "\n    ";
-            Assert.AreEqual("Beam weapon: power 10, range 1, initiative 9", ComponentInfo.Describe(part));
+            Assert.AreEqual("Beam weapon: power 10, range 1, initiative 9, sweeps 10 mines a year", ComponentInfo.Describe(part));
         }
 
         [Test]

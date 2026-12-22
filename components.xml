@@ -62,6 +62,12 @@ This scanner is capable of determining a planets basics statistics at a range up
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_3.png</Image>
+    <Property>
+      <MaxModifiedGravity>3</MaxModifiedGravity>
+      <MaxModifiedTemperature>3</MaxModifiedTemperature>
+      <MaxModifiedRadiation>3</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -566,6 +572,12 @@ This scanner is capable of determining a planets basics statistics at a range up
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Radiation_3.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>3</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -1279,6 +1291,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Temperature_15.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>15</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -1580,6 +1598,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Temperature_3.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>3</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -1983,6 +2007,12 @@ This scanner has an intrinsic 20% cloaking ability.</Description>
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_5.png</Image>
+    <Property>
+      <MaxModifiedGravity>5</MaxModifiedGravity>
+      <MaxModifiedTemperature>5</MaxModifiedTemperature>
+      <MaxModifiedRadiation>5</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -2234,6 +2264,12 @@ This scanner has an intrinsic 20% cloaking ability.</Description>
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Gravity_7.png</Image>
+    <Property>
+      <MaxModifiedGravity>7</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -2260,6 +2296,12 @@ This scanner has an intrinsic 20% cloaking ability.</Description>
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Gravity_11.png</Image>
+    <Property>
+      <MaxModifiedGravity>11</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -2367,6 +2409,12 @@ This scanner has an intrinsic 20% cloaking ability.</Description>
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Gravity_15.png</Image>
+    <Property>
+      <MaxModifiedGravity>15</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -3117,7 +3165,7 @@ This scanner is capable of determining a planets basics statistics at a range up
       <LayerRate>110</LayerRate>
       <SafeSpeed>6</SafeSpeed>
       <HitChance>1</HitChance>
-      <DamagePerEngine>50</DamagePerEngine>
+      <DamagePerEngine>500</DamagePerEngine>
       <DamagePerRamScoop>600</DamagePerRamScoop>
       <MinFleetDamage>2000</MinFleetDamage>
       <MinRamScoopDamage>2500</MinRamScoopDamage>
@@ -3570,7 +3618,7 @@ This scanner is capable of determining a planets basics statistics at a range up
       <LayerRate>50</LayerRate>
       <SafeSpeed>6</SafeSpeed>
       <HitChance>1</HitChance>
-      <DamagePerEngine>50</DamagePerEngine>
+      <DamagePerEngine>500</DamagePerEngine>
       <DamagePerRamScoop>600</DamagePerRamScoop>
       <MinFleetDamage>2000</MinFleetDamage>
       <MinRamScoopDamage>2500</MinRamScoopDamage>
@@ -3729,6 +3777,12 @@ This scanner is capable of determining a planets basics statistics at a range up
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Radiation_7.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>7</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -4369,6 +4423,12 @@ This scanner alows you to steal minerals from other races ships.</Description>
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_20.png</Image>
+    <Property>
+      <MaxModifiedGravity>20</MaxModifiedGravity>
+      <MaxModifiedTemperature>20</MaxModifiedTemperature>
+      <MaxModifiedRadiation>20</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -4397,6 +4457,12 @@ This scanner alows you to steal minerals from other races ships.</Description>
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_25.png</Image>
+    <Property>
+      <MaxModifiedGravity>25</MaxModifiedGravity>
+      <MaxModifiedTemperature>25</MaxModifiedTemperature>
+      <MaxModifiedRadiation>25</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -4630,6 +4696,12 @@ This scanner alows you to steal minerals from other races ships.</Description>
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Temperature_11.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>11</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -5799,6 +5871,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_7.png</Image>
+    <Property>
+      <MaxModifiedGravity>7</MaxModifiedGravity>
+      <MaxModifiedTemperature>7</MaxModifiedTemperature>
+      <MaxModifiedRadiation>7</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -5887,6 +5965,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Temperature_7.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>7</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -6173,7 +6257,7 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
       <LayerRate>200</LayerRate>
       <SafeSpeed>6</SafeSpeed>
       <HitChance>1</HitChance>
-      <DamagePerEngine>50</DamagePerEngine>
+      <DamagePerEngine>500</DamagePerEngine>
       <DamagePerRamScoop>600</DamagePerRamScoop>
       <MinFleetDamage>2000</MinFleetDamage>
       <MinRamScoopDamage>2500</MinRamScoopDamage>
@@ -6370,6 +6454,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Radiation_11.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>11</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -6396,6 +6486,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Radiation_15.png</Image>
+    <Property>
+      <MaxModifiedGravity>0</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>15</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -6424,6 +6520,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_10.png</Image>
+    <Property>
+      <MaxModifiedGravity>10</MaxModifiedGravity>
+      <MaxModifiedTemperature>10</MaxModifiedTemperature>
+      <MaxModifiedRadiation>10</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -6483,6 +6585,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_15.png</Image>
+    <Property>
+      <MaxModifiedGravity>15</MaxModifiedGravity>
+      <MaxModifiedTemperature>15</MaxModifiedTemperature>
+      <MaxModifiedRadiation>15</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -8118,6 +8226,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
       <TT>2</TT>
     </Race_Restrictions>
     <Image>Terraforming/Total_30.png</Image>
+    <Property>
+      <MaxModifiedGravity>30</MaxModifiedGravity>
+      <MaxModifiedTemperature>30</MaxModifiedTemperature>
+      <MaxModifiedRadiation>30</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>
@@ -8671,6 +8785,12 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     </Description>
     <Race_Restrictions />
     <Image>Terraforming/Gravity_3.png</Image>
+    <Property>
+      <MaxModifiedGravity>3</MaxModifiedGravity>
+      <MaxModifiedTemperature>0</MaxModifiedTemperature>
+      <MaxModifiedRadiation>0</MaxModifiedRadiation>
+      <Type>Terraform</Type>
+    </Property>
   </Component>
   <Component>
     <Item>

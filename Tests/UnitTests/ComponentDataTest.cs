@@ -210,6 +210,81 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// Each terraformer moves the habitability values its name gives (Stars!'s Gravity,
+        /// Temp and Radiation Terraform ±3, ±7, ±11 and ±15, and Total Terraform ±3 to ±30, which
+        /// moves all three). The parts had no Terraform property at all, so they showed no
+        /// figures. Nothing in play reads these yet: terraforming isn't implemented.
+        /// </summary>
+        [TestCase("Gravity \u00b13", 3, 0, 0)]
+        [TestCase("Gravity \u00b17", 7, 0, 0)]
+        [TestCase("Gravity \u00b111", 11, 0, 0)]
+        [TestCase("Gravity \u00b115", 15, 0, 0)]
+        [TestCase("Temp \u00b13", 0, 3, 0)]
+        [TestCase("Temp \u00b17", 0, 7, 0)]
+        [TestCase("Temp \u00b111", 0, 11, 0)]
+        [TestCase("Temp \u00b115", 0, 15, 0)]
+        [TestCase("Radiation \u00b13", 0, 0, 3)]
+        [TestCase("Radiation \u00b17", 0, 0, 7)]
+        [TestCase("Radiation \u00b111", 0, 0, 11)]
+        [TestCase("Radiation \u00b115", 0, 0, 15)]
+        [TestCase("Total \u00b13", 3, 3, 3)]
+        [TestCase("Total \u00b15", 5, 5, 5)]
+        [TestCase("Total \u00b17", 7, 7, 7)]
+        [TestCase("Total \u00b110", 10, 10, 10)]
+        [TestCase("Total \u00b115", 15, 15, 15)]
+        [TestCase("Total \u00b120", 20, 20, 20)]
+        [TestCase("Total \u00b125", 25, 25, 25)]
+        [TestCase("Total \u00b130", 30, 30, 30)]
+        public void TerraformerFigures(string name, int gravity, int temperature, int radiation)
+        {
+            Component component = Fetch(name);
+            Assert.IsTrue(component.Properties.ContainsKey("Terraform"), name + " has a Terraform property");
+            Terraform terraform = (Terraform)component.Properties["Terraform"];
+
+            Assert.Multiple(() =>
+            {
+                Assert.AreEqual(gravity, terraform.MaxModifiedGravity, name + ": gravity");
+                Assert.AreEqual(temperature, terraform.MaxModifiedTemperature, name + ": temperature");
+                Assert.AreEqual(radiation, terraform.MaxModifiedRadiation, name + ": radiation");
+            });
+        }
+
+        /// <summary>
+        /// Every terraformer in components.xml is one of the 20 above, so none is left with
+        /// no figures.
+        /// </summary>
+        [Test]
+        public void EveryTerraformerHasItsFigures()
+        {
+            int count = 0;
+            foreach (Component component in allComponents.GetAll.Values)
+            {
+                if (component.Type == ItemType.Terraforming)
+                {
+                    count++;
+                    Assert.IsTrue(component.Properties.ContainsKey("Terraform"), component.Name + " has a Terraform property");
+                }
+            }
+            Assert.AreEqual(20, count, "terraformers in components.xml");
+        }
+
+        /// <summary>
+        /// A heavy mine hits each engine for 500 (FreeStars' Heavy ShipDamage, and
+        /// MineField.DamagePerEngine). The heavy dispensers said 50, which only the
+        /// Component Editor's Mine Layer tab showed: a hit takes its damage from the field.
+        /// </summary>
+        [TestCase("Heavy Dispenser 50")]
+        [TestCase("Heavy Dispenser 110")]
+        [TestCase("Heavy Dispenser 200")]
+        public void HeavyMinesHitEachEngineFor500(string name)
+        {
+            MineLayer layer = (MineLayer)Fetch(name).Properties["Mine Layer"];
+
+            Assert.AreEqual(500, layer.DamagePerEngine);
+            Assert.AreEqual(600, layer.DamagePerRamScoop);
+        }
+
+        /// <summary>
         /// A design picks up a part's mass for every part fitted: a Super Freighter with two
         /// anti-matter generators weighs 175 + 2 x 10 kT. (Nova's generators weighed nothing.)
         /// </summary>

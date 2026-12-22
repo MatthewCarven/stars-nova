@@ -1890,6 +1890,18 @@ namespace Nova.WinForms.ComponentEditor
 
 
         /// <Summary>
+        /// Show under the weapon's figures how many mines it sweeps a year, on a ship and on
+        /// a starbase (Weapon.MinesSweptPerYear), as the weapon tab now stands.
+        /// </Summary>
+        /// <param name="preview">The part as the tabs now stand.</param>
+        private void UpdateMinesSwept(Nova.Common.Components.Component preview)
+        {
+          Weapon weapon = preview.Properties.ContainsKey("Weapon") ? preview.Properties["Weapon"] as Weapon : null;
+          this.minesSwept.Text = ComponentInfo.MinesSweptText(weapon);
+        }
+
+
+        /// <Summary>
         /// Refresh the box under the description: the part's figures in plain words,
         /// as the property tabs now stand, then any race restriction.
         /// </Summary>
@@ -1902,6 +1914,7 @@ namespace Nova.WinForms.ComponentEditor
 
           Nova.Common.Components.Component preview = new Nova.Common.Components.Component();
           AddPropertiesFromForm(preview);
+          UpdateMinesSwept(preview);
 
           string text = string.Join("\r\n", ComponentInfo.StatLines(preview));
           string restricted = restrictions == null ? string.Empty : restrictions.ToString();

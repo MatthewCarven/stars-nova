@@ -330,7 +330,36 @@ namespace Nova.Common.Components
             {
                 line += ", accuracy " + weapon.Accuracy.ToString(CultureInfo.InvariantCulture) + "%";
             }
+            int swept = weapon.MinesSweptPerYear(false);
+            if (swept > 0)
+            {
+                line += ", sweeps " + swept.ToString(CultureInfo.InvariantCulture) + " mines a year";
+            }
             return line;
+        }
+
+        /// <summary>
+        /// The Component Editor's mines-swept figures for a weapon: "Mines swept a year: 496",
+        /// then "On a starbase: 775" on a second line, or "Mines swept a year: none" for a
+        /// weapon that sweeps nothing (see Weapon.MinesSweptPerYear).
+        /// </summary>
+        /// <param name="weapon">The weapon, or null for a part with none.</param>
+        public static string MinesSweptText(Weapon weapon)
+        {
+            if (weapon == null)
+            {
+                return "Mines swept";
+            }
+
+            int onShip = weapon.MinesSweptPerYear(false);
+            int onStarbase = weapon.MinesSweptPerYear(true);
+            if (onShip == 0 && onStarbase == 0)
+            {
+                return "Mines swept a year: none";
+            }
+
+            return "Mines swept a year: " + onShip.ToString(CultureInfo.InvariantCulture)
+                + "\r\nOn a starbase: " + onStarbase.ToString(CultureInfo.InvariantCulture);
         }
 
         private static string BombLine(Bomb bomb)
@@ -453,6 +482,13 @@ namespace Nova.Common.Components
 
         private static IEnumerable<string> TerraformLines(Terraform terraform)
         {
+            int all = terraform.MaxModifiedGravity;
+            if (all > 0 && terraform.MaxModifiedTemperature == all && terraform.MaxModifiedRadiation == all)
+            {
+                return One("Terraforms gravity, temperature and radiation by up to "
+                    + all.ToString(CultureInfo.InvariantCulture) + "% each");
+            }
+
             List<string> parts = new List<string>();
             if (terraform.MaxModifiedGravity > 0)
             {
