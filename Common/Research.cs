@@ -34,47 +34,74 @@ namespace Nova.Common
     public class Research
     {
         /// <summary>
-        /// Return the total energy cost for researching a level (taking into account
-        /// the cost factor specified in the race designer). Note that we skip the first
-        /// few turns of the Fibonacci series as they are too close together.
+        /// Base research costs (in resources) to advance a field to the given level,
+        /// before the per-tech-level surcharge and the race cost factor are applied.
+        /// Faithful copy of the original binary's <c>rglTechCost[]</c> table
+        /// (research.c in sirgwain/stars-decompile). The index is the 1-based target
+        /// level, so index 0 is unused. It follows a Fibonacci series up to level 12,
+        /// then levels out so the highest levels stay affordable.
         /// </summary>
-        /// <param name="level">The level to be researched.</param>
+        private static readonly int[] TechLevelBaseCost =
+        {
+            0,     50,    80,    130,   210,   340,   550,   890,   1440,  2330,
+            3770,  6100,  9870,  13850, 18040, 22440, 27050, 31870, 36900, 42140,
+            47590, 53250, 59120, 65200, 71490, 77990, 84700
+        };
+
+        /// <summary>
+        /// Return the total energy cost for researching a level, faithfully matching
+        /// the original Stars! GetTechLevelCost:
+        /// <para>
+        /// baseCost = rglTechCost[level] + (sum of all six fields' tech levels) * 10
+        /// </para>
+        /// then the race cost factor is applied (cheap /2, normal x1, expensive x1.75).
+        /// </summary>
+        /// <param name="field">The field being researched.</param>
+        /// <param name="race">The researching race.</param>
+        /// <param name="totalLevels">Current tech levels in all fields.</param>
+        /// <param name="level">The 1-based level to be researched.</param>
         /// <returns>The energy cost to reach that level.</returns>
         public static int Cost(TechLevel.ResearchField field, Race race, TechLevel totalLevels, int level)
         {
-            int techAjustment = 0;
+            // 10 resources per tech level already achieved across all six fields.
+            int techAdjustment = 0;
 
             foreach (int levelAttained in totalLevels)
             {
-                techAjustment += levelAttained * 10;
+                techAdjustment += levelAttained * 10;
             }
 
-            // The research cost is based on a Fionacci series (starting) at 5
-            // multimplied by 10 then 10 points per tech-level reached in all
-            // fields is added. Finally, the cost factor specified in the Race
-            // Designer is then added.
-            // ??? (priority 3) is this the Stars! costs, or some approximation? Need a reference.
-
-            int baseCost = (Fibonacci(level + 5) * 10) + techAjustment;
+            int baseCost = GetBaseCost(level) + techAdjustment;
             int costFactor = race.ResearchCosts[field];
 
-            return (baseCost * costFactor) / 100;
+            // Faithful to the original: cheap (50) = /2, normal (100) = x1,
+            // expensive (175, or the deprecated 150) = 2*L - (L>>2), i.e. x1.75.
+            if (costFactor == 50)
+            {
+                return baseCost / 2;
+            }
+            if (costFactor == 175 || costFactor == 150)
+            {
+                return baseCost + baseCost - (baseCost >> 2);
+            }
+            return baseCost;
         }
 
         /// <summary>
-        /// The resources required for each level are based on a Fibonacci series (the
-        /// result of which is multiplied by a factor (TBD) to get the actual number
-        /// required).
+        /// Look up the base cost (no surcharge, normal cost) to research a level,
+        /// clamping out-of-range levels to the nearest valid entry.
         /// </summary>
-        /// <param name="n">The Nth term of the series.</param>
-        /// <returns>The value of the Nth term.</returns>
-        private static int Fibonacci(int n)
+        private static int GetBaseCost(int level)
         {
-            if (n < 2)
+            if (level < 1)
             {
-                return n;
+                return 0;
             }
-            return Fibonacci(n - 1) + Fibonacci(n - 2);
+            if (level >= TechLevelBaseCost.Length)
+            {
+                return TechLevelBaseCost[TechLevelBaseCost.Length - 1];
+            }
+            return TechLevelBaseCost[level];
         }
     }
 }
