@@ -401,6 +401,20 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// The Energy Dampener slows every ship in the battle by a square a round (FreeStars'
+        /// Dampener of 1, craig-stars' ReduceMovement of 4 quarters, the original's 4 steps),
+        /// and a Frigate carrying one brings that square into the battle. Nova's design
+        /// totals dropped it.
+        /// </summary>
+        [Test]
+        public void AFrigatesDampenerSlowsTheBattleASquare()
+        {
+            Assert.AreEqual(1.0, ((DoubleProperty)Fetch("Energy Dampener").Properties["Energy Dampener"]).Value, "the part");
+            Assert.AreEqual(1.0, Frigate("Energy Dampener", 1).Dampener, "a Frigate carrying it");
+            Assert.AreEqual(0.0, Frigate(null, 0).Dampener, "a Frigate without");
+        }
+
+        /// <summary>
         /// A Frigate with a Long Hump 6, and the given number of a part in its general purpose slot.
         /// </summary>
         private ShipDesign Frigate(string partName, int count)

@@ -350,6 +350,24 @@ namespace Nova.Common.Components
         /// <returns>The battle speed, in squares a round.</returns>
         public double GetBattleSpeed(int cargoMass, bool warMonger)
         {
+            return GetBattleSpeed(cargoMass, warMonger, 0.0);
+        }
+
+        /// <summary>
+        /// Get this design's battle speed carrying the given cargo, in a battle with an
+        /// Energy Dampener in it.
+        /// </summary>
+        /// <remarks>
+        /// The dampener takes its squares off the speed after it is held to 0.5-2.5, and the
+        /// ship still moves at least 0.5; a starbase stays put (FreeStars' Battle, craig-stars'
+        /// prepareBattle and the original's battle code agree).
+        /// </remarks>
+        /// <param name="cargoMass">The cargo each ship carries, in kT.</param>
+        /// <param name="warMonger">True if the owner is a War Monger.</param>
+        /// <param name="dampening">The battle's strongest dampener, in squares a round (0 for none).</param>
+        /// <returns>The battle speed, in squares a round.</returns>
+        public double GetBattleSpeed(int cargoMass, bool warMonger, double dampening)
+        {
             if (IsStarbase)
             {
                 return 0.0;
@@ -376,8 +394,29 @@ namespace Nova.Common.Components
                 quarters += 2;
             }
             quarters -= ((Summary.Mass + cargoMass) / 70) / engines;
+            int speed = Math.Max(Slowest, Math.Min(Fastest, quarters));
 
-            return Math.Max(Slowest, Math.Min(Fastest, quarters)) / 4.0;
+            // An Energy Dampener comes off after that, still to no less than the slowest.
+            speed = Math.Max(Slowest, speed - (int)Math.Round(dampening * 4.0));
+
+            return speed / 4.0;
+        }
+
+        /// <summary>
+        /// How far this design's Energy Dampener slows every ship in a battle it is in, in
+        /// squares a round: its strongest, as dampeners don't add up. 0 if it has none.
+        /// </summary>
+        public double Dampener
+        {
+            get
+            {
+                if (Summary.Properties.ContainsKey("Energy Dampener"))
+                {
+                    return ((DoubleProperty)Summary.Properties["Energy Dampener"]).Value;
+                }
+
+                return 0.0;
+            }
         }
 
         /// <summary>
@@ -954,6 +993,15 @@ namespace Nova.Common.Components
                     else
                     {
                         Summary.Properties.Add(type, property);
+                    }
+                    break;
+
+                // dampeners don't add up: keep the strongest
+                case "Energy Dampener":
+                    if (!Summary.Properties.ContainsKey(type)
+                        || ((DoubleProperty)property).Value > ((DoubleProperty)Summary.Properties[type]).Value)
+                    {
+                        Summary.Properties[type] = property;
                     }
                     break;
 

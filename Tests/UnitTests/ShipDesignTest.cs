@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 using Nova.Common;
 using Nova.Common.Components;
@@ -298,6 +299,88 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// An Energy Dampener in the battle slows every ship by a square a round, to no less
+        /// than 1/2 (FreeStars' Battle, craig-stars' prepareBattle and the original's battle
+        /// code agree).
+        /// </summary>
+        [TestCase(5, 0.5)]
+        [TestCase(7, 0.5)]
+        [TestCase(8, 0.5)]
+        [TestCase(9, 0.75)]
+        [TestCase(10, 1.0)]
+        public void ADampenerSlowsAShipASquare(int idealSpeed, double expected)
+        {
+            Assert.AreEqual(expected, MakeMovingDesign(idealSpeed).GetBattleSpeed(0, false, 1.0));
+        }
+
+        /// <summary>
+        /// The dampener comes off a ship's speed after it is held to 2.5, as in all three
+        /// sources: a War Monger's warp 10 ship with a square of jets would make 3.5, so it
+        /// moves 2.5, and 1.5 dampened (not 2.5).
+        /// </summary>
+        [Test]
+        public void ADampenerSlowsTheFastestShipsFromTheTopSpeed()
+        {
+            ShipDesign design = MakeMovingDesign(10, new HullModule { AllocatedComponent = MakeJet(0.5), ComponentCount = 2, ComponentMaximum = 2, ComponentType = "Mechanical" });
+
+            Assert.AreEqual(2.5, design.GetBattleSpeed(0, true), "undampened");
+            Assert.AreEqual(1.5, design.GetBattleSpeed(0, true, 1.0), "dampened");
+        }
+
+        /// <summary>
+        /// A ship with no engine is already as slow as can be, and a starbase never moves,
+        /// dampener or not.
+        /// </summary>
+        [Test]
+        public void ADampenerCannotSlowTheSlowest()
+        {
+            Hull hull = MakeHull();
+            hull.FuelCapacity = 100;
+
+            ShipDesign design = new ShipDesign(1);
+            design.Blueprint = new Component();
+            design.Blueprint.Mass = 10;
+            design.Blueprint.Properties.Add("Hull", hull);
+            design.Update();
+
+            Assert.AreEqual(0.5, design.GetBattleSpeed(0, false, 1.0), "no engine");
+
+            hull.FuelCapacity = 0;
+            design.Update();
+            Assert.AreEqual(0.0, design.GetBattleSpeed(0, false, 1.0), "a starbase");
+        }
+
+        /// <summary>
+        /// A design's dampener is its strongest one, in squares a round: dampeners don't add up
+        /// (craig-stars keeps the largest, FreeStars takes the most, and the original only
+        /// notes that one is there). A design with none has 0.
+        /// </summary>
+        [TestCase(new double[0], 0.0)]
+        [TestCase(new[] { 1.0 }, 1.0)]
+        [TestCase(new[] { 1.0, 1.0 }, 1.0)]
+        [TestCase(new[] { 0.5, 1.0 }, 1.0)]
+        [TestCase(new[] { 1.0, 0.5 }, 1.0)]
+        public void ADesignsDampenerIsItsStrongest(double[] dampeners, double expected)
+        {
+            HullModule[] slots = dampeners
+                .Select(value => new HullModule { AllocatedComponent = MakeDampener(value), ComponentCount = 1, ComponentMaximum = 1, ComponentType = "Electrical" })
+                .ToArray();
+
+            Assert.AreEqual(expected, MakeMovingDesign(10, slots).Dampener);
+        }
+
+        /// <summary>
+        /// Three dampeners in one slot are no stronger than one.
+        /// </summary>
+        [Test]
+        public void DampenersInOneSlotDoNotAddUp()
+        {
+            ShipDesign design = MakeMovingDesign(10, new HullModule { AllocatedComponent = MakeDampener(1.0), ComponentCount = 3, ComponentMaximum = 3, ComponentType = "Electrical" });
+
+            Assert.AreEqual(1.0, design.Dampener);
+        }
+
+        /// <summary>
         /// A light ship hull (10 kT) with one massless engine of the given optimal speed, and the
         /// given extra slots. Updated twice, as the game does, to show nothing is counted twice.
         /// </summary>
@@ -339,6 +422,15 @@ namespace Nova.Tests.UnitTests
             jet.Type = ItemType.Mechanical;
             jet.Properties.Add("Battle Movement", new DoubleProperty(movement));
             return jet;
+        }
+
+        private static Component MakeDampener(double squares)
+        {
+            Component dampener = new Component();
+            dampener.Name = "Test Dampener " + squares;
+            dampener.Type = ItemType.Electrical;
+            dampener.Properties.Add("Energy Dampener", new DoubleProperty(squares));
+            return dampener;
         }
 
         private static void AssertCost(Resources expected, Resources actual, string what)

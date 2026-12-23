@@ -74,14 +74,25 @@ namespace Nova.Common
         }
 
         /// <summary>
+        /// How far the battle's Energy Dampener slows this stack, in squares a round: the
+        /// strongest dampener any ship in the battle carries, 0 if none does. The battle engine
+        /// sets it once it has every stack of the battle.
+        /// </summary>
+        public double Dampening
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
         /// Returns this Stack's battle speed: its design's, carrying its cargo, with its
-        /// owner's War Monger bonus.
+        /// owner's War Monger bonus, slowed by the battle's dampener.
         /// </summary>
         public double BattleSpeed
         {
             get
             {
-                return Token.Design.GetBattleSpeed(CargoMassPerShip, WarMonger);
+                return Token.Design.GetBattleSpeed(CargoMassPerShip, WarMonger, Dampening);
             }
         }
 
@@ -168,6 +179,7 @@ namespace Nova.Common
             InOrbit = copy.InOrbit;
             CargoMassPerShip = copy.CargoMassPerShip;
             WarMonger = copy.WarMonger;
+            Dampening = copy.Dampening;
             Token = new ShipToken(copy.Token.Design, copy.Token.Quantity, copy.Token.Armor);
             Token.Shields = copy.Token.Shields;
         }

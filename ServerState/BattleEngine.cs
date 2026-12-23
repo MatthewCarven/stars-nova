@@ -364,6 +364,15 @@ namespace Nova.Server
                 }
             }
 
+            // An Energy Dampener slows every ship in the battle, both sides', by the strongest
+            // one there (they don't add up): FreeStars' Battle, craig-stars' prepareBattle and
+            // the original's battle code agree.
+            double dampening = battlingStacks.Select(stack => stack.Token.Design.Dampener).DefaultIfEmpty(0.0).Max();
+            foreach (Stack stack in battlingStacks)
+            {
+                stack.Dampening = dampening;
+            }
+
             return battlingStacks;
         }
 

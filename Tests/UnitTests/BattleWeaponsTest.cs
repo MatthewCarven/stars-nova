@@ -539,6 +539,68 @@ namespace Nova.Tests.UnitTests
             Assert.AreEqual(2.25, StackOf(Us, design, 1, 0, 0).BattleSpeed, "a War Monger");
         }
 
+        /// <summary>
+        /// An Energy Dampener slows every ship in the battle, on both sides, by a square a
+        /// round, to no less than 1/2; a starbase doesn't move anyway (FreeStars' Battle,
+        /// craig-stars' prepareBattle and the original's battle code agree). Nova ignored it.
+        /// </summary>
+        [Test]
+        public void ADampenerSlowsEveryShipInTheBattle()
+        {
+            ShipDesign dampened = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Energy Dampener", 1) });
+            ShipDesign fast = Design(100, 0, new[] { Slot("Interspace 10", 1) });
+            ShipDesign slow = Design(100, 0, new[] { Slot("Long Hump 6", 1) });
+            ShipDesign starbase = Design(100, 0, new HullModule[0], starbase: true);
+            Assert.AreEqual(1.75, dampened.BattleSpeed, "the dampener's own ship, undampened");
+            Assert.AreEqual(1.75, fast.BattleSpeed, "the fast ship, undampened");
+            Assert.AreEqual(0.75, slow.BattleSpeed, "the slow ship, undampened");
+
+            List<Stack> stacks = engine.GenerateStacks(new List<Fleet>
+            {
+                FleetOf(Us, dampened, 1),
+                FleetOf(Them, fast, 2),
+                FleetOf(Them, slow, 1),
+                FleetOf(Them, starbase, 1),
+            });
+
+            Assert.AreEqual(0.75, SpeedOf(stacks, dampened), "the dampener's own ship");
+            Assert.AreEqual(0.75, SpeedOf(stacks, fast), "the enemy's fast ships");
+            Assert.AreEqual(0.5, SpeedOf(stacks, slow), "the enemy's slow ship: never below 1/2");
+            Assert.AreEqual(0.0, SpeedOf(stacks, starbase), "the enemy's starbase");
+            Assert.AreEqual(0.75, new Stack(stacks.Single(stack => stack.Token.Design == fast)).BattleSpeed, "the battle report's copy");
+        }
+
+        /// <summary>
+        /// Dampeners don't add up: two on one side and one on the other slow the battle by a
+        /// square, not three.
+        /// </summary>
+        [Test]
+        public void DampenersInOneBattleDoNotAddUp()
+        {
+            ShipDesign ours = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Energy Dampener", 2) });
+            ShipDesign theirs = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Energy Dampener", 1) });
+
+            List<Stack> stacks = engine.GenerateStacks(new List<Fleet> { FleetOf(Us, ours, 1), FleetOf(Them, theirs, 1) });
+
+            Assert.AreEqual(0.75, SpeedOf(stacks, ours), "ours");
+            Assert.AreEqual(0.75, SpeedOf(stacks, theirs), "theirs");
+        }
+
+        /// <summary>
+        /// With no dampener in the battle, nobody is slowed.
+        /// </summary>
+        [Test]
+        public void WithNoDampenerNobodyIsSlowed()
+        {
+            ShipDesign ours = Design(100, 0, new[] { Slot("Interspace 10", 1) });
+            ShipDesign theirs = Design(100, 0, new[] { Slot("Interspace 10", 1) });
+
+            List<Stack> stacks = engine.GenerateStacks(new List<Fleet> { FleetOf(Us, ours, 1), FleetOf(Them, theirs, 1) });
+
+            Assert.AreEqual(1.75, SpeedOf(stacks, ours), "ours");
+            Assert.AreEqual(1.75, SpeedOf(stacks, theirs), "theirs");
+        }
+
         // ---------------------------------------------------------------------------------
         // Helpers
         // ---------------------------------------------------------------------------------
@@ -600,13 +662,28 @@ namespace Nova.Tests.UnitTests
         /// </summary>
         private Stack StackOf(ushort owner, ShipDesign design, int ships, int x, int y)
         {
+            Stack stack = engine.BuildFleetStacks(FleetOf(owner, design, ships)).Single();
+            stack.Position = new NovaPoint(x, y);
+            return stack;
+        }
+
+        /// <summary>
+        /// A fleet of the given ships.
+        /// </summary>
+        private Fleet FleetOf(ushort owner, ShipDesign design, int ships)
+        {
             Fleet fleet = new Fleet("Test Fleet " + nextFleetId, owner, nextFleetId++, new NovaPoint(0, 0));
             ShipToken token = new ShipToken(design, ships);
             fleet.Composition.Add(token.Key, token);
+            return fleet;
+        }
 
-            Stack stack = engine.BuildFleetStacks(fleet).Single();
-            stack.Position = new NovaPoint(x, y);
-            return stack;
+        /// <summary>
+        /// The battle speed of the one stack of the given design.
+        /// </summary>
+        private static double SpeedOf(List<Stack> stacks, ShipDesign design)
+        {
+            return stacks.Single(stack => stack.Token.Design == design).BattleSpeed;
         }
 
         /// <summary>
