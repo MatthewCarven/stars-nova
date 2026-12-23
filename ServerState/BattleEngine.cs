@@ -117,7 +117,8 @@ namespace Nova.Server
         /// A <see cref="ServerState"/> which holds the state of the game.
         /// </param>
         /// <param name="battleReport">
-        /// A <see cref="BattleReport"/> onto which to write the battle results.
+        /// A <see cref="BattleReport"/> onto which to write the battle results when the
+        /// steps are driven one by one; <see cref="Run"/> starts a new report for each battle.
         /// </param>
         public BattleEngine(ServerData serverState, BattleReport battleReport)
             : this(serverState, battleReport, new Random())
@@ -176,12 +177,19 @@ namespace Nova.Server
                 List<Stack> battlingStacks = GenerateStacks(battlingFleets);
 
                 // If no targets get selected (for whatever reason) then there is
-                // no battle so we can give up here.
+                // no battle here, so go on to the next place. (This returned,
+                // which skipped every battle after it that turn.)
 
                 if (SelectTargets(battlingStacks) == 0)
                 {
-                    return;
+                    continue;
                 }
+
+                // Each battle has a report of its own: the players' messages and
+                // report lists hold it. (One report for every battle of the turn
+                // put them all at the last battle's place, and told a player of
+                // battles they weren't in.)
+                battle = new BattleReport();
 
                 stackId = 0;
                 Fleet sample = battlingFleets.First() as Fleet;

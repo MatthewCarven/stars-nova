@@ -602,6 +602,94 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------------------
+        // Every battle in a turn
+        // ---------------------------------------------------------------------------------
+
+        /// <summary>
+        /// A place where two races meet but nobody has a target (here, two unarmed ships) has
+        /// no battle, and the battles after it in the turn still happen. Nova stopped at the
+        /// first such place (Run returned instead of going on to the next), so every later
+        /// battle that turn was skipped.
+        /// </summary>
+        [Test]
+        public void ABattleAfterAPlaceWithNoTargetsStillHappens()
+        {
+            ShipDesign unarmed = Design(10, 0, new[] { Slot("Long Hump 6", 1) });
+            ShipDesign armed = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Laser", 1) });
+
+            // The engine looks first where our first fleet is.
+            PlaceFleet(Us, unarmed, 100, 100);
+            PlaceFleet(Them, unarmed, 100, 100);
+            PlaceFleet(Us, armed, 200, 200);
+            PlaceFleet(Them, unarmed, 200, 200);
+
+            engine.Run();
+
+            List<BattleReport> ours = server.AllEmpires[Us].BattleReports;
+            Assert.AreEqual(1, ours.Count, "one battle");
+            Assert.AreEqual(Location(200, 200), ours[0].Location, "where the armed ship is");
+        }
+
+        /// <summary>
+        /// Each battle in a turn has its own report. Nova wrote every battle of the turn into
+        /// one report, so a player's list held that one report again and again, all at the
+        /// last battle's place.
+        /// </summary>
+        [Test]
+        public void EachBattleHasItsOwnReport()
+        {
+            ShipDesign unarmed = Design(10, 0, new[] { Slot("Long Hump 6", 1) });
+            ShipDesign armed = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Laser", 1) });
+
+            PlaceFleet(Us, armed, 100, 100);
+            PlaceFleet(Them, unarmed, 100, 100);
+            PlaceFleet(Us, armed, 200, 200);
+            PlaceFleet(Them, unarmed, 200, 200);
+
+            engine.Run();
+
+            List<BattleReport> ours = server.AllEmpires[Us].BattleReports;
+            Assert.AreEqual(2, ours.Count, "two battles");
+            Assert.AreNotSame(ours[0], ours[1], "two reports");
+            Assert.AreEqual(Location(100, 100), ours[0].Location, "the first");
+            Assert.AreEqual(Location(200, 200), ours[1].Location, "the second");
+        }
+
+        /// <summary>
+        /// A player hears only of the battles they were in. With one report for the turn, a
+        /// player in the first battle only was told of the second too, as a battle of theirs.
+        /// </summary>
+        [Test]
+        public void APlayerHearsOnlyOfTheirOwnBattles()
+        {
+            const ushort Others = 3;
+            EmpireData others = new EmpireData();
+            others.Id = Others;
+            others.BattlePlans["Default"] = new BattlePlan();
+            server.AllEmpires[Others] = others;
+            server.AllEmpires[Us].EmpireReports.Add(Others, new EmpireIntel(others));
+            others.EmpireReports.Add(Us, new EmpireIntel(server.AllEmpires[Us]));
+            server.AllEmpires[Us].EmpireReports[Others].Relation = PlayerRelation.Enemy;
+            others.EmpireReports[Us].Relation = PlayerRelation.Enemy;
+
+            ShipDesign unarmed = Design(10, 0, new[] { Slot("Long Hump 6", 1) });
+            ShipDesign armed = Design(100, 0, new[] { Slot("Interspace 10", 1), Slot("Laser", 1) });
+
+            PlaceFleet(Us, armed, 100, 100);
+            PlaceFleet(Others, unarmed, 100, 100);
+            PlaceFleet(Us, armed, 200, 200);
+            PlaceFleet(Them, unarmed, 200, 200);
+
+            engine.Run();
+
+            Assert.AreEqual(1, BattleMessages(Others), "the others' messages");
+            Assert.AreEqual(1, others.BattleReports.Count, "the others' reports");
+            Assert.AreEqual(Location(100, 100), others.BattleReports[0].Location, "the others' battle");
+            Assert.AreEqual(1, BattleMessages(Them), "their messages");
+            Assert.AreEqual(2, BattleMessages(Us), "our messages");
+        }
+
+        // ---------------------------------------------------------------------------------
         // Helpers
         // ---------------------------------------------------------------------------------
 
@@ -676,6 +764,33 @@ namespace Nova.Tests.UnitTests
             ShipToken token = new ShipToken(design, ships);
             fleet.Composition.Add(token.Key, token);
             return fleet;
+        }
+
+        /// <summary>
+        /// A fleet of one ship at the given place, in its owner's fleets, for the engine to find.
+        /// </summary>
+        private Fleet PlaceFleet(ushort owner, ShipDesign design, int x, int y)
+        {
+            Fleet fleet = FleetOf(owner, design, 1);
+            fleet.Position = new NovaPoint(x, y);
+            server.AllEmpires[owner].OwnedFleets.Add(fleet);
+            return fleet;
+        }
+
+        /// <summary>
+        /// How a battle report names a place in deep space.
+        /// </summary>
+        private static string Location(int x, int y)
+        {
+            return "coordinates " + new NovaPoint(x, y).ToString();
+        }
+
+        /// <summary>
+        /// How many "There was a battle" messages the given player got.
+        /// </summary>
+        private int BattleMessages(ushort empire)
+        {
+            return server.AllMessages.Count(message => message.Audience == empire && message.Type == "BattleReport");
         }
 
         /// <summary>
