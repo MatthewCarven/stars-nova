@@ -142,7 +142,7 @@ namespace Nova.Common.Commands
             switch (Mode)
             {
                 case CommandMode.Add:
-                    LinkDesign();
+                    LinkDesign(empire);
                     empire.Designs.Add(Design.Key, Design);
                 break;
                 case CommandMode.Delete:
@@ -150,7 +150,7 @@ namespace Nova.Common.Commands
                     UpdateFleetCompositions(empire);
                 break;
                 case CommandMode.Edit:
-                    LinkDesign();
+                    LinkDesign(empire);
                     empire.Designs.Remove(Design.Key);
                     UpdateFleetCompositions(empire);
                     empire.Designs.Add(Design.Key, Design);
@@ -164,9 +164,11 @@ namespace Nova.Common.Commands
         /// properties. The server keeps the design in memory, and ships are built from it, so
         /// without this a new design scans, fights and carries nothing until the console
         /// reloads the game. The same goes for a reopened turn's saved orders in the client.
+        /// The design also takes the empire's Regenerating Shields, if its race has them.
         /// </summary>
-        private void LinkDesign()
+        private void LinkDesign(EmpireData empire)
         {
+            Design.RegeneratingShields = empire.Race.HasTrait("RS");
             Design.LinkComponents(new AllComponents());
         }
         

@@ -167,6 +167,10 @@ namespace Nova.Server.NewGame
                 colonyShipEngine = engine;
             }
 
+            // Regenerating Shields change the shields and armour of every design, and of the
+            // ships built at the start too.
+            bool regeneratingShields = empire.Race.HasTrait("RS");
+
             ShipDesign cs = new ShipDesign(empire.GetNextDesignKey());
             cs.Blueprint = colonyShipHull;
             foreach (HullModule module in cs.Hull.Modules)
@@ -186,6 +190,7 @@ namespace Nova.Server.NewGame
 
             cs.Type = ItemType.Ship;
             cs.Name = "Santa Maria";
+            cs.RegeneratingShields = regeneratingShields;
             cs.Update();
 
             ShipDesign scout = new ShipDesign(empire.GetNextDesignKey());
@@ -207,6 +212,7 @@ namespace Nova.Server.NewGame
 
             scout.Type = ItemType.Ship;
             scout.Name = "Scout";
+            scout.RegeneratingShields = regeneratingShields;
             scout.Update();
 
             ShipDesign starbase = new ShipDesign(empire.GetNextDesignKey());
@@ -251,6 +257,7 @@ namespace Nova.Server.NewGame
                 }
             }
 
+            starbase.RegeneratingShields = regeneratingShields;
             starbase.Update();
 
             empire.Designs[starbase.Key] = starbase;

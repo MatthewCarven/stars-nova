@@ -347,10 +347,10 @@ namespace Nova.Server.NewGame
             }
             if (empire.Race.Traits.Contains("RS"))
             {
-                // TODO ??? (priority 4)
-                // All shields are 40% stronger than the listed rating.
-                // Shields regenrate at 10% of max strength each round of combat.
-                // All armors are 50% of their rated strength.
+                // All shields are 40% stronger than the listed rating, and all armors are 50% of
+                // their rated strength: implemented in ShipDesign.Update.
+                // Shields regenerate at 10% of max strength each round of combat: implemented in
+                // BattleEngine.RegenerateShields.
             }
             if (empire.Race.Traits.Contains("ExtraTech"))
             {

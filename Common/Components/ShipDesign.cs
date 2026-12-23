@@ -69,7 +69,15 @@ namespace Nova.Common.Components
         /// The ship image shall be selectable when the ship is designed.
         /// </summary>
         public ShipIcon Icon = null;
-        
+
+        /// <summary>
+        /// True if the race that owns this design has Regenerating Shields. Its shields are then
+        /// 40% stronger than its parts are rated, and its armour parts give half their armour
+        /// (the hull's own armour is unchanged). Update() works this into the design's figures,
+        /// so whoever gives a design its owner sets this from the owner's race first.
+        /// </summary>
+        public bool RegeneratingShields { get; set; }
+
         /// <summary>
         // Returns the Hull directly for easy Module access.
         /// </summary>
@@ -717,6 +725,7 @@ namespace Nova.Common.Components
         {
             Icon = (ShipIcon)copy.Icon.Clone();
             Blueprint = new Component(copy.Blueprint);
+            RegeneratingShields = copy.RegeneratingShields;
             Update();
         }
 
@@ -895,9 +904,25 @@ namespace Nova.Common.Components
                     // Summarise the properties
                     foreach (string key in module.AllocatedComponent.Properties.Keys)
                     {
-                        SumProperty(module.AllocatedComponent.Properties[key], key, module.ComponentCount);
+                        ComponentProperty property = module.AllocatedComponent.Properties[key];
+                        int count = module.ComponentCount;
+                        if (RegeneratingShields && key == "Armor" && module.AllocatedComponent.Type == ItemType.Armor)
+                        {
+                            // Regenerating Shields: a slot of armour gives half, rounded down.
+                            // (A shield's armour, as on a Croby Sharmor, is not halved.)
+                            property = new IntegerProperty(((IntegerProperty)property).Value * count / 2);
+                            count = 1;
+                        }
+                        SumProperty(property, key, count);
                     }
                 }
+            }
+
+            // Regenerating Shields: the shields add up to two fifths more, rounded down once.
+            if (RegeneratingShields && Summary.Properties.ContainsKey("Shield"))
+            {
+                int shield = Shield;
+                Summary.Properties["Shield"] = new IntegerProperty(shield + (shield * 2 / 5));
             }
         }
 

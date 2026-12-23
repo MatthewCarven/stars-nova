@@ -297,8 +297,6 @@ namespace Nova.WinForms.Gui
             Hull hull = selectedHull.Properties["Hull"] as Hull;
             Resources cost = selectedHull.Cost;
             int mass = selectedHull.Mass;
-            int armor = hull.ArmorStrength;
-            int shield = 0;
             int cargo = hull.BaseCargo;
             int fuel = hull.FuelCapacity;
 
@@ -313,16 +311,6 @@ namespace Nova.WinForms.Gui
                 cost += module.ComponentCount * component.Cost;
                 mass += module.ComponentCount * component.Mass;
 
-                if (component.Properties.ContainsKey("Armor"))
-                {
-                    IntegerProperty armorProperty = component.Properties["Armor"] as IntegerProperty;
-                    armor += module.ComponentCount * armorProperty.Value;
-                }
-                if (component.Properties.ContainsKey("Shield"))
-                {
-                    IntegerProperty shieldProperty = component.Properties["Shield"] as IntegerProperty;
-                    shield += module.ComponentCount * shieldProperty.Value;
-                }
                 if (component.Properties.ContainsKey("Cargo"))
                 {
                     IntegerProperty cargoProperty = component.Properties["Cargo"] as IntegerProperty;
@@ -339,15 +327,18 @@ namespace Nova.WinForms.Gui
             designMass = mass;
 
             ShipMass.Text = designMass.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ShipArmor.Text = armor.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ShipShields.Text = shield.ToString(System.Globalization.CultureInfo.InvariantCulture);
             CargoCapacity.Text = cargo.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-            // The scanner range as your ships will scan with this design (No Advanced Scanners
-            // doubles the normal range, as Stars!'s designer shows), from a draft of it.
+            // The armour, shields and scanner range as your ships will have them, from a draft of
+            // the design: Regenerating Shields make shields stronger and armour weaker, and No
+            // Advanced Scanners doubles the normal range, as Stars!'s designer shows.
             ShipDesign draft = new ShipDesign(0);
             draft.Blueprint = new Component(selectedHull);
             draft.Hull.Modules = HullGrid.ActiveModules;
+            draft.RegeneratingShields = clientState.EmpireState.Race.HasTrait("RS");
+            draft.Update();
+            ShipArmor.Text = draft.Armor.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ShipShields.Text = draft.Shield.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ShipScanRange.Text = ScanRangeText(
                 clientState.EmpireState.NormalScanRange(draft),
                 clientState.EmpireState.PenetratingScanRange(draft));

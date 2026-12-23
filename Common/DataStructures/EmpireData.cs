@@ -768,9 +768,14 @@ namespace Nova.Common
             HashSet<long> refreshedDesigns = new HashSet<long>();
             Dictionary<long, double> armorScale = new Dictionary<long, double>();
 
+            // Our race's Regenerating Shields change our designs' shields and armour.
+            bool regeneratingShields = Race.HasTrait("RS");
+
             // HullModule reference to a component
             foreach (ShipDesign design in Designs.Values)
             {
+                design.RegeneratingShields = regeneratingShields;
+
                 foreach (HullModule module in design.Hull.Modules)
                 {
                     if (module.AllocatedComponent != null && module.AllocatedComponent.Name != null)
