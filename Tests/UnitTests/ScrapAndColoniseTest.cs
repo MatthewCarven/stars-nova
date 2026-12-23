@@ -239,7 +239,7 @@ namespace Nova.Tests.UnitTests
             // Make research too dear to finish a level, so none of it is spent.
             foreach (TechLevel.ResearchField field in Enum.GetValues(typeof(TechLevel.ResearchField)))
             {
-                me.Race.ResearchCosts[field] = 100000;
+                me.ResearchLevels[field] = 20;
             }
 
             ServerData server = new SimpleServerData();

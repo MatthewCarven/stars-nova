@@ -139,91 +139,82 @@ namespace Nova.Server.TurnSteps
         /// <summary>
         /// Contributes allocated research from the star.
         /// </summary>
-        /// <param name="race">Star's owner race.</param>
         /// <param name="star">Star to process.</param>
         /// <remarks>
         /// Note that stars which contribute only leftovers are not accounted for.
         /// </remarks>
         private void ContributeAllocatedResearch(Star star)
-        {   
+        {
             if (star.Owner == Global.Nobody)
             {
                 return;
             }
 
-            EmpireData empire = serverState.AllEmpires[star.Owner];
-
-            TechLevel targetAreas = empire.ResearchTopics;
-            TechLevel.ResearchField targetArea = TechLevel.ResearchField.Energy; // default to Energy.
-            
-            // Find the first research priority
-            // TODO: Implement a proper hierarchy of research ("next research field") system.
-            foreach (TechLevel.ResearchField area in Enum.GetValues(typeof(TechLevel.ResearchField)))
-            {
-                if (targetAreas[area] == 1)
-                {
-                    targetArea = area;
-                    break;        
-                }
-            }
-            
             // Consume resources for research for added paranoia.
-            empire.ResearchResources[targetArea] = empire.ResearchResources[targetArea] + star.ResearchAllocation;
-            star.ResearchAllocation = 0;            
-            
-            while (true)
-            {
-                int cost = Research.Cost(targetArea, empire.Race, empire.ResearchLevels, empire.ResearchLevels[targetArea] + 1);
-                
-                if (empire.ResearchResources[targetArea] >= cost)
-                {
-                    TechLevelUp(targetArea, empire);
-                }
-                else
-                {
-                    break;
-                }
-            }
+            int resources = star.ResearchAllocation;
+            star.ResearchAllocation = 0;
+
+            ContributeResearch(serverState.AllEmpires[star.Owner], resources);
         }
-        
+
+        /// <summary>
+        /// Contributes what production left over on the star.
+        /// </summary>
+        /// <param name="star">Star to process.</param>
         private void ContributeLeftoverResearch(Star star)
         {
             if (star.Owner == Global.Nobody)
             {
                 return;
             }
-            
-            EmpireData empire = serverState.AllEmpires[star.Owner];
-            
-            TechLevel targetAreas = empire.ResearchTopics;
-            TechLevel.ResearchField targetArea = TechLevel.ResearchField.Energy; // default to Energy.
-            
-            // Find the first research priority
-            // TODO: Implement a proper hierarchy of research ("next research field") system.
-            foreach (TechLevel.ResearchField area in Enum.GetValues(typeof(TechLevel.ResearchField)))
-            {
-                if (targetAreas[area] == 1)
-                {
-                    targetArea = area;
-                    break;        
-                }
-            }
-            
+
             // Consume resources for research for added paranoia.
-            empire.ResearchResources[targetArea] = empire.ResearchResources[targetArea] + star.ResourcesOnHand.Energy;
+            int resources = star.ResourcesOnHand.Energy;
             star.ResourcesOnHand.Energy = 0;
-            
-            while (true)
+
+            ContributeResearch(serverState.AllEmpires[star.Owner], resources);
+        }
+
+        /// <summary>
+        /// Spend resources on an empire's research. As in Stars!, a new level uses up what it
+        /// cost, and the rest counts towards the next one. A field that reaches the highest
+        /// level hands what is left to the empire's lowest field.
+        /// </summary>
+        /// <param name="empire">The researching empire.</param>
+        /// <param name="resources">The resources to spend.</param>
+        private void ContributeResearch(EmpireData empire, int resources)
+        {
+            TechLevel.ResearchField? study = Research.FieldToStudy(empire.ResearchTopics, empire.ResearchLevels);
+
+            while (study != null)
             {
-                int cost = Research.Cost(targetArea, empire.Race, empire.ResearchLevels, empire.ResearchLevels[targetArea] + 1);
-                
-                if (empire.ResearchResources[targetArea] >= cost)
+                TechLevel.ResearchField field = study.Value;
+                empire.ResearchResources[field] += resources;
+
+                int cost = Research.Cost(field, empire.Race, empire.ResearchLevels, empire.ResearchLevels[field] + 1);
+                if (empire.ResearchResources[field] < cost)
                 {
-                    TechLevelUp(targetArea, empire);
+                    return;
                 }
-                else
+
+                empire.ResearchResources[field] -= cost;
+                resources = 0;
+                TechLevelUp(field, empire);
+
+                if (empire.ResearchLevels[field] >= Research.MaxLevel)
                 {
-                  break;
+                    resources = empire.ResearchResources[field];
+                    empire.ResearchResources[field] = 0;
+                    study = Research.FieldToStudy(empire.ResearchTopics, empire.ResearchLevels);
+
+                    string next = study == null
+                        ? "Your race has learned all there is to know."
+                        : "Your research goes to your lowest field, now " + study.Value + ", unless you choose another.";
+                    serverState.AllMessages.Add(new Message(
+                        empire.Id,
+                        field + " research is complete. " + next,
+                        "ResearchComplete",
+                        null));
                 }
             }
         }

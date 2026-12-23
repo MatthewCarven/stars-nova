@@ -70,7 +70,7 @@ namespace Nova.Common
         /// Current levels of technology.
         /// </summary>
         public TechLevel    ResearchLevels          = new TechLevel(); 
-        public TechLevel    ResearchResources       = new TechLevel(); // current cumulative resources on technologies
+        public TechLevel    ResearchResources       = new TechLevel(); // resources spent towards each field's next level
         public TechLevel    ResearchTopics          = new TechLevel(); // order of researching
         
         public RaceComponents   AvailableComponents;
@@ -184,6 +184,7 @@ namespace Nova.Common
             Initialize();
             XmlNode mainNode = node.FirstChild;
             XmlNode subNode;
+            bool convertResearch = false;
             while (mainNode != null)
             {
                 switch (mainNode.Name.ToLower())
@@ -222,7 +223,13 @@ namespace Nova.Common
                         ResearchBudget = int.Parse(subNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
                         subNode = mainNode.SelectSingleNode("AttainedLevels");
                         ResearchLevels = new TechLevel(subNode);
-                        subNode = mainNode.SelectSingleNode("SpentResources");
+                        subNode = mainNode.SelectSingleNode("SpentTowardsNextLevel");
+                        if (subNode == null)
+                        {
+                            // An older game: everything ever spent on each field.
+                            subNode = mainNode.SelectSingleNode("SpentResources");
+                            convertResearch = true;
+                        }
                         ResearchResources = new TechLevel(subNode);
                         subNode = mainNode.SelectSingleNode("Topics");
                         ResearchTopics = new TechLevel(subNode);
@@ -317,6 +324,14 @@ namespace Nova.Common
 
                 mainNode = mainNode.NextSibling;
             }
+
+            if (convertResearch)
+            {
+                foreach (TechLevel.ResearchField field in Enum.GetValues(typeof(TechLevel.ResearchField)))
+                {
+                    ResearchResources[field] = Research.SpentSinceLastLevel(field, race, ResearchLevels, ResearchResources[field]);
+                }
+            }
             
             LinkReferences();
         }
@@ -344,7 +359,7 @@ namespace Nova.Common
             XmlElement xmlelResearch = xmldoc.CreateElement("Research");
             Global.SaveData(xmldoc, xmlelResearch, "Budget", ResearchBudget.ToString(System.Globalization.CultureInfo.InvariantCulture));            
             xmlelResearch.AppendChild(ResearchLevels.ToXml(xmldoc, "AttainedLevels"));
-            xmlelResearch.AppendChild(ResearchResources.ToXml(xmldoc, "SpentResources"));
+            xmlelResearch.AppendChild(ResearchResources.ToXml(xmldoc, "SpentTowardsNextLevel"));
             xmlelResearch.AppendChild(ResearchTopics.ToXml(xmldoc, "Topics"));            
             xmlelEmpireData.AppendChild(xmlelResearch);
             

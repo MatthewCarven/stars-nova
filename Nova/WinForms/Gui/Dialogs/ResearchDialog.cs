@@ -210,13 +210,9 @@ namespace Nova.WinForms.Gui
 
             //stateData.EmpireState.ResearchBudget = (int)resourceBudget.Value;
             int budgetedEnergy = (availableEnergy * (int)budgetPercentage.Value) / 100;
-            int bankedResources = clientState.EmpireState.ResearchResources[targetArea];
-            
-            int targetCost = Research.Cost(targetArea, clientState.EmpireState.Race, currentLevel, currentLevel[targetArea] + 1);
+            resourcesRequired = Research.Remaining(targetArea, clientState.EmpireState);
 
-            resourcesRequired = targetCost - currentLevel[targetArea] - bankedResources;
-
-            if (currentLevel[targetArea] >= 26)
+            if (currentLevel[targetArea] >= Research.MaxLevel)
             {
                 completionResources.Text = "Maxed";
             }
@@ -227,7 +223,7 @@ namespace Nova.WinForms.Gui
 
             if (budgetPercentage.Value != 0 &&
                 budgetedEnergy > 0 &&
-                currentLevel[targetArea] < 26)
+                currentLevel[targetArea] < Research.MaxLevel)
             {
                 yearsToComplete = (int)Math.Ceiling((double)resourcesRequired / budgetedEnergy);
                 completionTime.Text = yearsToComplete.ToString();

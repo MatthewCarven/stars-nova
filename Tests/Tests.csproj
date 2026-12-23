@@ -153,6 +153,7 @@
     <Compile Include="UnitTests\MineSweepingTest.cs" />
     <Compile Include="UnitTests\WaypointTaskTest.cs" />
     <Compile Include="UnitTests\ResearchTest.cs" />
+    <Compile Include="UnitTests\ResearchSpendingTest.cs" />
     <Compile Include="IntegrationTests\BattleReportTests.cs" />
     <Compile Include="UnitTests\BombingTest.cs" />
     <Compile Include="IntegrationTests\IntelTests.cs" />

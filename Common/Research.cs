@@ -34,6 +34,11 @@ namespace Nova.Common
     public class Research
     {
         /// <summary>
+        /// The highest level a field can reach.
+        /// </summary>
+        public const int MaxLevel = 26;
+
+        /// <summary>
         /// Base research costs (in resources) to advance a field to the given level,
         /// before the per-tech-level surcharge and the race cost factor are applied.
         /// Faithful copy of the original binary's <c>rglTechCost[]</c> table
@@ -85,6 +90,105 @@ namespace Nova.Common
                 return baseCost + baseCost - (baseCost >> 2);
             }
             return baseCost;
+        }
+
+        /// <summary>
+        /// Return the resources still to be spent on a field to reach its next level.
+        /// </summary>
+        /// <param name="field">The field being researched.</param>
+        /// <param name="empire">The researching empire.</param>
+        /// <returns>The resources needed, or 0 if the field is at its highest level.</returns>
+        public static int Remaining(TechLevel.ResearchField field, EmpireData empire)
+        {
+            int level = empire.ResearchLevels[field];
+            if (level >= MaxLevel)
+            {
+                return 0;
+            }
+
+            int cost = Cost(field, empire.Race, empire.ResearchLevels, level + 1);
+            return Math.Max(0, cost - empire.ResearchResources[field]);
+        }
+
+        /// <summary>
+        /// Return the field an empire's research goes into: the one it chose (Energy if it
+        /// chose none) or, once that is at its highest level, its lowest field.
+        /// </summary>
+        /// <param name="topics">The chosen field has a 1.</param>
+        /// <param name="levels">Current tech levels in all fields.</param>
+        /// <returns>The field, or null if every field is at its highest level.</returns>
+        public static TechLevel.ResearchField? FieldToStudy(TechLevel topics, TechLevel levels)
+        {
+            // TODO: Implement a proper hierarchy of research ("next research field") system.
+            TechLevel.ResearchField chosen = TechLevel.ResearchField.Energy;
+            TechLevel.ResearchField lowest = TechLevel.FirstField;
+            bool found = false;
+
+            foreach (TechLevel.ResearchField field in Enum.GetValues(typeof(TechLevel.ResearchField)))
+            {
+                if (!found && topics[field] == 1)
+                {
+                    chosen = field;
+                    found = true;
+                }
+                if (levels[field] < levels[lowest])
+                {
+                    lowest = field;
+                }
+            }
+
+            if (levels[chosen] < MaxLevel)
+            {
+                return chosen;
+            }
+            if (levels[lowest] < MaxLevel)
+            {
+                return lowest;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Convert a field's research from a game saved when a level didn't use up what it
+        /// cost. Such a game holds everything ever spent on the field, so keep only what was
+        /// spent beyond its current level, at the prices of the time.
+        /// </summary>
+        /// <param name="field">The field to convert.</param>
+        /// <param name="race">The researching race.</param>
+        /// <param name="levels">Current tech levels in all fields.</param>
+        /// <param name="everSpent">All the resources ever spent on the field.</param>
+        /// <returns>The resources spent towards the field's next level.</returns>
+        public static int SpentSinceLastLevel(TechLevel.ResearchField field, Race race, TechLevel levels, int everSpent)
+        {
+            int level = levels[field];
+            if (level >= MaxLevel)
+            {
+                return 0;
+            }
+            if (level < 1)
+            {
+                return everSpent;
+            }
+
+            // Those prices were ten times the Fibonacci series, from its 6th number (level 1),
+            // with the same surcharge as now and the race's cost as a percentage.
+            int previous = 5;
+            int price = 8;
+            for (int i = 1; i < level; i++)
+            {
+                int next = previous + price;
+                previous = price;
+                price = next;
+            }
+
+            int attained = 0;
+            foreach (int levelAttained in levels)
+            {
+                attained += levelAttained;
+            }
+
+            long paid = ((price + (long)attained) * 10 * race.ResearchCosts[field]) / 100;
+            return (int)Math.Max(0, everSpent - paid);
         }
 
         /// <summary>
