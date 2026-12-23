@@ -602,6 +602,87 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------------------
+        // Regenerating Shields
+        // ---------------------------------------------------------------------------------
+
+        /// <summary>
+        /// A Regenerating Shields race's stacks get back a tenth of each ship's full shields a
+        /// round, up to full: three ships of 100 shields each, at 150 in all, get 30 back.
+        /// Shields that are down stay down (the original's RegenShield and craig-stars'
+        /// regenerateShields agree). Nova regenerated nothing.
+        /// </summary>
+        [TestCase(150, 180)]
+        [TestCase(280, 300)]
+        [TestCase(300, 300)]
+        [TestCase(0, 0)]
+        public void RegeneratingShieldsComeBackATenthARound(double before, double after)
+        {
+            server.AllEmpires[Us].Race.Traits.Add("RS");
+            Stack stack = StackOf(Us, Design(100, 0, new[] { Slot("Mole-skin Shield", 4) }), 3, 0, 0);
+            stack.Token.Shields = before;
+
+            engine.RegenerateShields(new List<Stack> { stack });
+
+            Assert.AreEqual(after, stack.Token.Shields);
+        }
+
+        /// <summary>
+        /// Each ship's tenth is rounded down, as in the original (full shield / 10, a ship at a
+        /// time): 25 shields a ship give 2 back, so three ships get 6. (craig-stars rounds a
+        /// tenth of the stack's 75 to the nearest, 8.)
+        /// </summary>
+        [Test]
+        public void EachShipsTenthIsRoundedDown()
+        {
+            server.AllEmpires[Us].Race.Traits.Add("RS");
+            Stack stack = StackOf(Us, Design(100, 0, new[] { Slot("Mole-skin Shield", 1) }), 3, 0, 0);
+            stack.Token.Shields = 30;
+
+            engine.RegenerateShields(new List<Stack> { stack });
+
+            Assert.AreEqual(36, stack.Token.Shields);
+        }
+
+        /// <summary>
+        /// Only a Regenerating Shields race's shields come back, and not a destroyed stack's.
+        /// </summary>
+        [Test]
+        public void OnlyARegeneratingRacesLiveStacksRegenerate()
+        {
+            server.AllEmpires[Us].Race.Traits.Add("RS");
+            ShipDesign design = Design(100, 0, new[] { Slot("Mole-skin Shield", 4) });
+            Stack theirs = StackOf(Them, design, 1, 0, 0);
+            Stack wreck = StackOf(Us, design, 1, 0, 0);
+            theirs.Token.Shields = 50;
+            wreck.Token.Shields = 50;
+            wreck.Token.Armor = 0;
+
+            engine.RegenerateShields(new List<Stack> { theirs, wreck });
+
+            Assert.AreEqual(50, theirs.Token.Shields, "not a Regenerating Shields race");
+            Assert.AreEqual(50, wreck.Token.Shields, "destroyed");
+        }
+
+        /// <summary>
+        /// Shields come back at the start of every round but the first (the original and
+        /// craig-stars agree). Here our ship destroys the target in the first round, the
+        /// second round starts with our shields regenerating once, and then the battle is over.
+        /// </summary>
+        [Test]
+        public void ShieldsComeBackFromTheSecondRound()
+        {
+            server.AllEmpires[Us].Race.Traits.Add("RS");
+            Stack ours = StackOf(Us, Design(100, 0, new[] { Slot("Laser", 1), Slot("Mole-skin Shield", 4) }), 1, 0, 0);
+            Stack target = StackOf(Them, Design(1, 0, new HullModule[0]), 1, 1, 0);
+            ours.Token.Shields = 50;
+
+            engine.DoBattle(new List<Stack> { ours, target });
+
+            Assert.IsTrue(target.IsDestroyed, "the target goes in the first round");
+            Assert.AreEqual(60, ours.Token.Shields, "one tenth back, at the start of round 2");
+        }
+
+        // ---------------------------------------------------------------------------------
         // Every battle in a turn
         // ---------------------------------------------------------------------------------
 

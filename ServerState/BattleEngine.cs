@@ -465,6 +465,12 @@ namespace Nova.Server
             battleRound = 1;
             for (battleRound = 1; battleRound <= maxBattleRounds; ++battleRound)
             {
+                // Every round but the first starts with Regenerating Shields coming back.
+                if (battleRound > 1)
+                {
+                    RegenerateShields(battlingStacks);
+                }
+
                 if (SelectTargets(battlingStacks) == 0)
                 {
                     // no more targets
@@ -479,6 +485,39 @@ namespace Nova.Server
                 {
                     ProcessAttack(attack, battlingStacks);
                 }
+            }
+        }
+
+        /// <summary>
+        /// A Regenerating Shields race's stacks get back a tenth of each ship's full shields,
+        /// up to full. Shields that are down stay down, and a destroyed stack gets nothing.
+        /// </summary>
+        /// <remarks>
+        /// The original (RegenShield, at the start of every round but the first) adds each
+        /// ship's full shield / 10, rounded down, to a stack whose shields aren't down.
+        /// craig-stars (regenerateShields) agrees, but rounds a tenth of the stack's full
+        /// shields to the nearest. The token holds the whole stack's shields, so this adds a
+        /// ship's tenth for every ship.
+        /// </remarks>
+        /// <param name="battlingStacks">All stacks in this battle.</param>
+        public void RegenerateShields(List<Stack> battlingStacks)
+        {
+            foreach (Stack stack in battlingStacks)
+            {
+                if (stack.IsDestroyed || stack.Token.Shields <= 0)
+                {
+                    continue;
+                }
+
+                EmpireData owner;
+                if (!serverState.AllEmpires.TryGetValue(stack.Owner, out owner) || !owner.Race.HasTrait("RS"))
+                {
+                    continue;
+                }
+
+                int shipShields = stack.Token.Design.Shield;
+                double full = shipShields * stack.Token.Quantity;
+                stack.Token.Shields = Math.Min(full, stack.Token.Shields + ((shipShields / 10) * stack.Token.Quantity));
             }
         }
 
