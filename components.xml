@@ -8633,7 +8633,7 @@ This scanner is capable of determining planetary statistics whilst in orbit.</De
     <Property>
       <RamScoop>True</RamScoop>
       <FastestSafeSpeed>9</FastestSafeSpeed>
-      <OptimalSpeed>10</OptimalSpeed>
+      <OptimalSpeed>9</OptimalSpeed>
       <FuelConsumption>
         <Warp0>0</Warp0>
         <Warp1>0</Warp1>

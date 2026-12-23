@@ -338,6 +338,69 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// Each engine's ideal speed, which sets a ship's battle speed. FreeStars' BattleSpeed
+        /// and craig-stars' IdealSpeed agree on every one. Only the five warp 10 engines reach
+        /// 10 (the original names them); the Trans-Galactic Super Scoop said 10, and is 9.
+        /// </summary>
+        [TestCase("Quick Jump 5", 5)]
+        [TestCase("Long Hump 6", 6)]
+        [TestCase("Settler's Delight", 6)]
+        [TestCase("Fuel Mizer", 6)]
+        [TestCase("Radiating Hydro-Ram Scoop", 6)]
+        [TestCase("Daddy Long Legs 7", 7)]
+        [TestCase("Sub-Galactic Fuel Scoop", 7)]
+        [TestCase("Alpha Drive 8", 8)]
+        [TestCase("Trans-Galactic Fuel Scoop", 8)]
+        [TestCase("Trans-Galactic Drive", 9)]
+        [TestCase("Trans-Galactic Super Scoop", 9)]    // was 10
+        [TestCase("Interspace 10", 10)]
+        [TestCase("Trans-Star 10", 10)]
+        [TestCase("Trans-Galactic Mizer Scoop", 10)]
+        [TestCase("Galaxy Scoop", 10)]
+        public void EngineIdealSpeeds(string name, int idealSpeed)
+        {
+            Assert.AreEqual(idealSpeed, ((Engine)Fetch(name).Properties["Engine"]).OptimalSpeed);
+        }
+
+        /// <summary>
+        /// A Frigate's battle speed, as Stars! has it. With a Long Hump 6 it weighs 17 kT and
+        /// moves 1 a round (Nova said 0.5); two overthrusters take it to 2. Three Mine
+        /// Dispenser 80s take it to 107 kT, a quarter slower.
+        /// </summary>
+        [TestCase(null, 0, 17, 1.0)]
+        [TestCase("Overthruster", 2, 27, 2.0)]
+        [TestCase("Mine Dispenser 80", 3, 107, 0.75)]
+        public void AFrigatesBattleSpeed(string partName, int count, int mass, double speed)
+        {
+            ShipDesign design = Frigate(partName, count);
+
+            Assert.AreEqual(mass, design.Mass);
+            Assert.AreEqual(speed, design.BattleSpeed);
+        }
+
+        /// <summary>
+        /// A Small Freighter with a Long Hump 6 weighs 34 kT and moves 1 a round; full, with
+        /// 70 kT of cargo, it weighs 104 kT and moves 3/4.
+        /// </summary>
+        [Test]
+        public void AFullSmallFreighterIsSlower()
+        {
+            Component hullComponent = new Component(Fetch("Small Freighter"));
+            HullModule engine = ((Hull)hullComponent.Properties["Hull"]).Modules.Find(module => module.ComponentType == "Engine");
+            engine.AllocatedComponent = Fetch("Long Hump 6");
+            engine.ComponentCount = 1;
+
+            ShipDesign design = new ShipDesign(1);
+            design.Name = "Test Freighter";
+            design.Blueprint = hullComponent;
+            design.Update();
+
+            Assert.AreEqual(34, design.Mass);
+            Assert.AreEqual(1.0, design.BattleSpeed, "empty");
+            Assert.AreEqual(0.75, design.GetBattleSpeed(70, false), "full");
+        }
+
+        /// <summary>
         /// A Frigate with a Long Hump 6, and the given number of a part in its general purpose slot.
         /// </summary>
         private ShipDesign Frigate(string partName, int count)

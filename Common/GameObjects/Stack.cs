@@ -54,13 +54,34 @@ namespace Nova.Common
         }
         
         /// <summary>
-        /// Returns this Stack's battle speed.
+        /// The cargo each ship of this stack carries into battle, in kT: its share of its
+        /// fleet's cargo, by cargo capacity. The battle engine sets it when it builds the stack.
+        /// </summary>
+        public int CargoMassPerShip
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
+        /// True if this stack's owner is a War Monger, whose ships move faster in battle.
+        /// The battle engine sets it when it builds the stack.
+        /// </summary>
+        public bool WarMonger
+        {
+            get;
+            set;
+        }
+
+        /// <summary>
+        /// Returns this Stack's battle speed: its design's, carrying its cargo, with its
+        /// owner's War Monger bonus.
         /// </summary>
         public double BattleSpeed
         {
             get
             {
-                return Token.Design.BattleSpeed;
+                return Token.Design.GetBattleSpeed(CargoMassPerShip, WarMonger);
             }
         }
 
@@ -145,6 +166,8 @@ namespace Nova.Common
             BattlePlan = copy.BattlePlan;            
             Target = copy.Target;
             InOrbit = copy.InOrbit;
+            CargoMassPerShip = copy.CargoMassPerShip;
+            WarMonger = copy.WarMonger;
             Token = new ShipToken(copy.Token.Design, copy.Token.Quantity, copy.Token.Armor);
             Token.Shields = copy.Token.Shields;
         }

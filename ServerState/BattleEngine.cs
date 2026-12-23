@@ -296,9 +296,18 @@ namespace Nova.Server
             
             Stack newStack = null;
             
+            // Each ship carries its share of the fleet's cargo into battle, by cargo capacity,
+            // and the cargo slows it as its own mass would. A War Monger's ships move faster.
+            int fleetCargo = fleet.Cargo.Mass;
+            int fleetCargoCapacity = fleet.TotalCargoCapacity;
+            EmpireData owner;
+            bool warMonger = serverState.AllEmpires.TryGetValue(fleet.Owner, out owner) && owner.Race.HasTrait("WM");
+
             foreach (ShipToken token in fleet.Composition.Values)
             {             
                 newStack = new Stack(fleet, stackId, token);
+                newStack.CargoMassPerShip = CargoPerShip(fleetCargo, fleetCargoCapacity, token.Design.CargoCapacity);
+                newStack.WarMonger = warMonger;
                 
                 // Every ship of the stack starts the battle with full shields, as in Stars!.
                 // The token holds the whole stack's shields (it used to hold one ship's).
@@ -313,6 +322,25 @@ namespace Nova.Server
             // Fleet's key),
             // consisting of Owner + stackId. The token inside is still Keyed by design.Key.
             return stackList;
+        }
+
+        /// <summary>
+        /// The cargo one ship carries in battle: its share of its fleet's cargo, by cargo
+        /// capacity, rounded down (FreeStars' Stack, craig-stars' getCargoPerShip and the
+        /// original agree). A ship with no cargo space carries none.
+        /// </summary>
+        /// <param name="fleetCargo">The mass of the fleet's cargo, in kT.</param>
+        /// <param name="fleetCargoCapacity">The fleet's cargo capacity, every ship's.</param>
+        /// <param name="shipCargoCapacity">One ship's cargo capacity.</param>
+        /// <returns>The ship's cargo, in kT.</returns>
+        private static int CargoPerShip(int fleetCargo, int fleetCargoCapacity, int shipCargoCapacity)
+        {
+            if (fleetCargo <= 0 || fleetCargoCapacity <= 0 || shipCargoCapacity <= 0)
+            {
+                return 0;
+            }
+
+            return (int)((long)fleetCargo * shipCargoCapacity / fleetCargoCapacity);
         }
 
         /// <summary>

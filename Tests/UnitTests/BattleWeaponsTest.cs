@@ -492,6 +492,54 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------------------
+        // Battle speed
+        // ---------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Each ship takes into battle its share of its fleet's cargo, by cargo capacity, and
+        /// the cargo slows it as its own mass would (FreeStars' Stack, craig-stars'
+        /// getCargoPerShip and the original agree). Two 200 kT freighters carrying 280 kT hold
+        /// 140 each: 265 kT a ship, three quarters off the 2 an Interspace 10 gives a light
+        /// ship. A warship in the same fleet holds none of it: 125 kT, a quarter off.
+        /// </summary>
+        [Test]
+        public void AStackCarriesItsShareOfTheFleetsCargo()
+        {
+            ShipDesign freighter = Design(100, 0, new[] { Slot("Interspace 10", 1) }, cargo: 200);
+            ShipDesign warship = Design(100, 0, new[] { Slot("Interspace 10", 1) });
+
+            Fleet fleet = new Fleet("Convoy", Us, nextFleetId++, new NovaPoint(0, 0));
+            ShipToken freighters = new ShipToken(freighter, 2);
+            ShipToken warships = new ShipToken(warship, 1);
+            fleet.Composition.Add(freighters.Key, freighters);
+            fleet.Composition.Add(warships.Key, warships);
+            fleet.Cargo.Ironium = 280;
+
+            List<Stack> stacks = engine.BuildFleetStacks(fleet);
+            Stack freighterStack = stacks.Single(stack => stack.Token.Design == freighter);
+            Stack warshipStack = stacks.Single(stack => stack.Token.Design == warship);
+
+            Assert.AreEqual(140, freighterStack.CargoMassPerShip, "each freighter's share");
+            Assert.AreEqual(1.25, freighterStack.BattleSpeed, "the freighters");
+            Assert.AreEqual(0, warshipStack.CargoMassPerShip, "the warship's share");
+            Assert.AreEqual(1.75, warshipStack.BattleSpeed, "the warship");
+            Assert.AreEqual(1.25, new Stack(freighterStack).BattleSpeed, "the battle report's copy");
+        }
+
+        /// <summary>
+        /// A War Monger's stacks move half a square a round faster.
+        /// </summary>
+        [Test]
+        public void AWarMongersStacksMoveHalfASquareFaster()
+        {
+            ShipDesign design = Design(100, 0, new[] { Slot("Interspace 10", 1) });
+            server.AllEmpires[Us].Race.Traits.SetPrimary("WM");
+
+            Assert.AreEqual(1.75, StackOf(Them, design, 1, 0, 0).BattleSpeed, "not a War Monger");
+            Assert.AreEqual(2.25, StackOf(Us, design, 1, 0, 0).BattleSpeed, "a War Monger");
+        }
+
+        // ---------------------------------------------------------------------------------
         // Helpers
         // ---------------------------------------------------------------------------------
 
@@ -523,12 +571,13 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
-        /// A design on a plain hull (no shields or weapons of its own) with the given parts.
+        /// A design on a plain 100 kT hull (no shields or weapons of its own) with the given parts.
         /// </summary>
-        private ShipDesign Design(int armor, int hullInitiative, HullModule[] slots, bool starbase = false)
+        private ShipDesign Design(int armor, int hullInitiative, HullModule[] slots, bool starbase = false, int cargo = 0)
         {
             Hull hull = new Hull();
             hull.FuelCapacity = starbase ? 0 : 100;   // Nova's sign of a starbase hull
+            hull.BaseCargo = cargo;
             hull.ArmorStrength = armor;
             hull.BattleInitiative = hullInitiative;
             hull.Modules = new List<HullModule>(slots);

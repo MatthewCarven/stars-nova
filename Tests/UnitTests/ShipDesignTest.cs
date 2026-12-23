@@ -205,10 +205,112 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// A light ship moves at (ideal speed - 2) quarters: 1 with a warp 6 engine, 2 with a
+        /// warp 10. Stars! keeps the speed as quarters above the slowest, 1/2, so the manual's
+        /// "(ideal speed - 4) / 4" is that inner figure; Nova took it as the speed itself, and
+        /// every ship moved half a square a round too slowly. FreeStars (Ship::GetNetSpeed:
+        /// the engine's speed - 2 quarters), craig-stars (getBattleSpeed) and the original's
+        /// battle code agree.
+        /// </summary>
+        [TestCase(5, 0.75)]
+        [TestCase(6, 1.0)]
+        [TestCase(7, 1.25)]
+        [TestCase(8, 1.5)]
+        [TestCase(9, 1.75)]
+        [TestCase(10, 2.0)]
+        public void TheEngineSetsALightShipsSpeed(int idealSpeed, double expected)
+        {
+            Assert.AreEqual(expected, MakeMovingDesign(idealSpeed).BattleSpeed);
+        }
+
+        /// <summary>
+        /// Every 70 kT a ship weighs, per engine, costs it a quarter, in whole quarters:
+        /// (mass / 70) / engines, each division rounding down (FreeStars' Stack, craig-stars'
+        /// getBattleSpeed and the original agree). Nova divided by 280 instead, so a ship lost
+        /// nothing below 280 kT per engine. The cases are craig-stars' (its battle_test.go),
+        /// with the 2.5 cap and the 0.5 floor.
+        /// </summary>
+        [TestCase(9, 248, 1, 1, 1.25)]   // a 248 kT Destroyer with a Trans-Galactic Drive and a maneuvering jet
+        [TestCase(10, 69, 1, 0, 2.0)]
+        [TestCase(10, 70, 1, 0, 1.75)]
+        [TestCase(10, 71, 2, 0, 2.0)]    // two engines: 71 / 70 = 1, 1 / 2 = 0
+        [TestCase(10, 140, 2, 0, 1.75)]
+        [TestCase(6, 572, 1, 0, 0.5)]    // a 572 kT miner with a Radiating Hydro-Ram Scoop: never slower than 0.5
+        [TestCase(10, 10, 1, 4, 2.5)]    // never faster than 2.5
+        public void EverySeventyKilotonsPerEngineCostsAQuarter(int idealSpeed, int mass, int engines, int jets, double expected)
+        {
+            // (A slot holding a part counts at least 1 of it, so no jets means no jet slot.)
+            HullModule[] jetSlots = jets == 0
+                ? new HullModule[0]
+                : new[] { new HullModule { AllocatedComponent = MakeJet(0.25), ComponentCount = jets, ComponentMaximum = 4, ComponentType = "Mechanical" } };
+
+            Assert.AreEqual(expected, MakeMovingDesign(idealSpeed, mass, engines, jetSlots).BattleSpeed);
+        }
+
+        /// <summary>
+        /// Cargo weighs as much as the ship: 60 kT on a 10 kT ship makes 70 kT, a quarter off.
+        /// </summary>
+        [TestCase(0, 2.0)]
+        [TestCase(59, 2.0)]
+        [TestCase(60, 1.75)]
+        [TestCase(130, 1.5)]
+        public void CargoSlowsAShip(int cargo, double expected)
+        {
+            Assert.AreEqual(expected, MakeMovingDesign(10).GetBattleSpeed(cargo, false));
+        }
+
+        /// <summary>
+        /// A War Monger's ships move half a square a round faster (FreeStars' BattleSpeedBonus,
+        /// craig-stars' MovementBonus, the original), still no faster than 2.5.
+        /// </summary>
+        [TestCase(7, 1.75)]
+        [TestCase(9, 2.25)]
+        [TestCase(10, 2.5)]
+        public void WarMongersMoveHalfASquareFaster(int idealSpeed, double expected)
+        {
+            Assert.AreEqual(expected, MakeMovingDesign(idealSpeed).GetBattleSpeed(0, true));
+        }
+
+        /// <summary>
+        /// A ship with no engine moves at the slowest speed, 1/2, whatever its jets (the
+        /// original gives a design with no engine the bottom speed). A starbase never moves.
+        /// </summary>
+        [Test]
+        public void NoEngineMeansTheSlowestSpeed()
+        {
+            Hull hull = MakeHull();
+            hull.FuelCapacity = 100;
+            hull.Modules.Add(new HullModule { AllocatedComponent = MakeJet(0.5), ComponentCount = 3, ComponentMaximum = 3, ComponentType = "Mechanical" });
+
+            ShipDesign design = new ShipDesign(1);
+            design.Blueprint = new Component();
+            design.Blueprint.Mass = 10;
+            design.Blueprint.Properties.Add("Hull", hull);
+            design.Update();
+
+            Assert.AreEqual(0.5, design.BattleSpeed, "no engine");
+            Assert.AreEqual(0.5, design.GetBattleSpeed(0, true), "no engine, War Monger");
+
+            hull.FuelCapacity = 0;
+            design.Update();
+            Assert.AreEqual(0.0, design.BattleSpeed, "a starbase");
+            Assert.AreEqual(0.0, design.GetBattleSpeed(0, true), "a War Monger's starbase");
+        }
+
+        /// <summary>
         /// A light ship hull (10 kT) with one massless engine of the given optimal speed, and the
         /// given extra slots. Updated twice, as the game does, to show nothing is counted twice.
         /// </summary>
         private static ShipDesign MakeMovingDesign(int optimalSpeed, params HullModule[] extraModules)
+        {
+            return MakeMovingDesign(optimalSpeed, 10, 1, extraModules);
+        }
+
+        /// <summary>
+        /// A ship hull of the given mass with massless engines of the given optimal speed, and
+        /// the given extra slots.
+        /// </summary>
+        private static ShipDesign MakeMovingDesign(int optimalSpeed, int mass, int engines, params HullModule[] extraModules)
         {
             Component engine = new Component();
             engine.Name = "Test Engine";
@@ -217,12 +319,12 @@ namespace Nova.Tests.UnitTests
 
             Hull hull = MakeHull();
             hull.FuelCapacity = 100; // a hull with no fuel is a starbase, which never moves in battle
-            hull.Modules.Add(new HullModule { AllocatedComponent = engine, ComponentCount = 1, ComponentMaximum = 1, ComponentType = "Engine" });
+            hull.Modules.Add(new HullModule { AllocatedComponent = engine, ComponentCount = engines, ComponentMaximum = engines, ComponentType = "Engine" });
             hull.Modules.AddRange(extraModules);
 
             ShipDesign design = new ShipDesign(1);
             design.Blueprint = new Component();
-            design.Blueprint.Mass = 10;
+            design.Blueprint.Mass = mass;
             design.Blueprint.Properties.Add("Hull", hull);
 
             design.Update();

@@ -316,41 +316,68 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
-        /// Get this design's battle speed (0.0 if it can't move, i.e. star-base).
+        /// Get this design's battle speed, empty and with no racial bonus (0.0 if it can't
+        /// move, i.e. star-base). A stack in battle adds its cargo and its owner's race: see
+        /// <see cref="GetBattleSpeed"/>.
         /// </summary>
         public double BattleSpeed
         {
             get
             {
-                if (IsStarbase)
-                {
-                    return 0.0;
-                }
-
-                // From the manual: Movement = (Ideal_Speed_of_Engine - 4) / 4 - (weight / 70 /4 / Number_of_Engines) + (Number_ofManeuvering_Jets / 4) + (Num_Overthrusters / 2)
-                double speed = 0;
-                if (Summary.Properties.ContainsKey("Engine"))
-                {
-                    Engine engine = (Engine)Summary.Properties["Engine"];
-                    speed = (((double)engine.OptimalSpeed) - 4.0) / 4.0;
-                    speed -= Summary.Mass / 70 / 4 / Number_of_Engines;
-                }
-                if (Summary.Properties.ContainsKey("Battle Movement"))
-                {
-                    speed += ((DoubleProperty)Summary.Properties["Battle Movement"]).Value;
-                }
-                // ship speed is always between 0.5 and 2.5 in increments of 0.25
-                if (speed < 0.5)
-                {
-                    speed = 0.5; // Set a minimum ship speed.
-                }
-                if (speed > 2.5)
-                {
-                    speed = 2.5;
-                }
-                speed = ((double)((int)((speed * 4.0) + 0.5))) / 4.0;
-                return speed;
+                return GetBattleSpeed(0, false);
             }
+        }
+
+        /// <summary>
+        /// Get this design's battle speed carrying the given cargo: 0.0 for a starbase, which
+        /// never moves, otherwise from 0.5 to 2.5 in quarters.
+        /// </summary>
+        /// <remarks>
+        /// Stars! works in whole quarters. The engine gives its ideal speed - 2 (1 for a warp 6
+        /// engine, 2 for a warp 10). The jets add theirs (a maneuvering jet 0.25, an
+        /// overthruster 0.5), rounded up to a whole quarter, and a War Monger adds 0.5. Every
+        /// 70 kT the ship weighs with its cargo, per engine, takes a quarter off: (mass / 70) /
+        /// engines, each division rounding down. FreeStars (Ship::GetNetSpeed and Stack),
+        /// craig-stars (getBattleSpeed) and the original's battle code agree.
+        /// The manual's "(ideal speed - 4) / 4 - mass / 70 / 4 / engines" counts from the
+        /// slowest speed, 0.5, as the original does inside; Nova took it for the speed itself,
+        /// so its ships moved half a square a round too slowly, and (dividing by 280 in whole
+        /// numbers) lost nothing for their mass below 280 kT an engine.
+        /// A ship with no engine moves at the slowest speed, as in the original.
+        /// </remarks>
+        /// <param name="cargoMass">The cargo each ship carries, in kT.</param>
+        /// <param name="warMonger">True if the owner is a War Monger.</param>
+        /// <returns>The battle speed, in squares a round.</returns>
+        public double GetBattleSpeed(int cargoMass, bool warMonger)
+        {
+            if (IsStarbase)
+            {
+                return 0.0;
+            }
+
+            const int Slowest = 2;   // quarters: 0.5
+            const int Fastest = 10;  // quarters: 2.5
+
+            int engines = Number_of_Engines;
+            if (engines <= 0 || !Summary.Properties.ContainsKey("Engine"))
+            {
+                return Slowest / 4.0;
+            }
+
+            int quarters = ((Engine)Summary.Properties["Engine"]).OptimalSpeed - 2;
+            if (Summary.Properties.ContainsKey("Battle Movement"))
+            {
+                // The jets, rounded up to a whole quarter (the allowance is for rounding in the sum).
+                double jets = ((DoubleProperty)Summary.Properties["Battle Movement"]).Value;
+                quarters += (int)Math.Ceiling((jets * 4.0) - 1e-9);
+            }
+            if (warMonger)
+            {
+                quarters += 2;
+            }
+            quarters -= ((Summary.Mass + cargoMass) / 70) / engines;
+
+            return Math.Max(Slowest, Math.Min(Fastest, quarters)) / 4.0;
         }
 
         /// <summary>
