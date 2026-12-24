@@ -186,6 +186,7 @@
     <Compile Include="DataStructures\XmlSerializableDictionary.cs" />
     <Compile Include="Files\AllShipIcons.cs" />
     <Compile Include="Files\Config.cs" />
+    <Compile Include="Files\NewGameFolder.cs" />
     <Compile Include="Files\Orders.cs" />
     <Compile Include="GameObjects\IStarObserver.cs" />
     <Compile Include="GameObjects\ItemType.cs" />

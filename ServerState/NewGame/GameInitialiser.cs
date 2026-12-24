@@ -74,11 +74,12 @@ namespace Nova.Server.NewGame
                 // be updated.
 
                 // Construct appropriate state and settings file names
+                string fileName = NewGameFolder.SafeName(GameSettings.Data.GameName);
                 serverState.StatePathName = gameFolderPath + Path.DirectorySeparatorChar +
-                                          GameSettings.Data.GameName + Global.ServerStateExtension;
+                                          fileName + Global.ServerStateExtension;
                 
                 GameSettings.Data.SettingsPathName = gameFolderPath + Path.DirectorySeparatorChar +
-                                                     GameSettings.Data.GameName + Global.SettingsExtension;
+                                                     fileName + Global.SettingsExtension;
                 
                 conf[Global.ServerStateKey] = serverState.StatePathName;
             }

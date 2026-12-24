@@ -439,6 +439,7 @@ namespace Nova.WinForms
           this.gameName.Size = new System.Drawing.Size(351, 20);
           this.gameName.TabIndex = 0;
           this.gameName.Text = "Feel the Nova";
+          this.gameName.TextChanged += new System.EventHandler(this.GameName_TextChanged);
           // 
           // groupBox3
           // 
@@ -908,6 +909,7 @@ namespace Nova.WinForms
           this.gameFolder.Name = "gameFolder";
           this.gameFolder.Size = new System.Drawing.Size(272, 20);
           this.gameFolder.TabIndex = 7;
+          this.gameFolder.TextChanged += new System.EventHandler(this.GameFolder_TextChanged);
           // 
           // groupBox8
           // 

@@ -38,6 +38,7 @@ namespace Nova.WinForms
     /// </Summary>
     public partial class NewGameWizard : Form
     {
+        private readonly NewGameFolder newGameFolder;
         private int numberOfPlayers;
   
         /// <summary>
@@ -88,7 +89,40 @@ namespace Nova.WinForms
             UpdatePlayerListButtons();
 
             // Default the game folder.
-            gameFolder.Text = Environment.GetFolderPath(Environment.SpecialFolder.Personal) + Path.DirectorySeparatorChar + "Stars! Nova" + Path.DirectorySeparatorChar + gameName.Text;
+            string savedGames = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Personal), "Stars! Nova");
+            newGameFolder = new NewGameFolder(savedGames, gameName.Text);
+            gameFolder.Text = newGameFolder.FullPath;
+        }
+
+
+        /// <Summary>
+        /// Ask before creating a game in a folder that already holds one.
+        /// </Summary>
+        /// <returns>True if the game can be created there.</returns>
+        private bool ConfirmGameFolder()
+        {
+            List<string> games;
+            try
+            {
+                games = NewGameFolder.GamesIn(gameFolder.Text);
+            }
+            catch (Exception e)
+            {
+                Report.Error("Unable to check the game folder for an existing game. Details: " + e.Message);
+                return false;
+            }
+
+            if (games.Count == 0)
+            {
+                return true;
+            }
+
+            string question = "This folder already holds a game (" + string.Join(", ", games) + "):" + Environment.NewLine +
+                Environment.NewLine +
+                gameFolder.Text + Environment.NewLine +
+                Environment.NewLine +
+                "A new game here would write over its files. Create it anyway?";
+            return MessageBox.Show(this, question, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
 
         
@@ -138,6 +172,15 @@ namespace Nova.WinForms
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void OkButton_Click(object sender, EventArgs e)
         {
+            // Ask before changing anything: the console may have another game open, and
+            // GameSettings.Data is that game's until a new one is created.
+            if (!ConfirmGameFolder())
+            {
+                // The button has already set this to OK. None leaves the window open.
+                DialogResult = DialogResult.None;
+                return;
+            }
+
             GameSettings.Data.GameName = gameName.Text;
             GameSettings.Data.PlanetsOwned = planetsOwned.Value;
             GameSettings.Data.TechLevels = techLevels.Value;
@@ -565,8 +608,25 @@ namespace Nova.WinForms
             // Check for cancel being pressed (in the new game save file dialog).
             if (gameFolderBrowserResult == DialogResult.OK)
             {
-                gameFolder.Text = gameFolderBrowser.SelectedPath;
+                newGameFolder.Choose(gameFolderBrowser.SelectedPath);
+                gameFolder.Text = newGameFolder.FullPath;
             }
+        }
+
+
+        /// <Summary>
+        /// Name the game folder after the game, until the player chooses a folder.
+        /// </Summary>
+        private void GameName_TextChanged(object sender, EventArgs e)
+        {
+            newGameFolder.FollowName(gameName.Text);
+            gameFolder.Text = newGameFolder.FullPath;
+        }
+
+
+        private void GameFolder_TextChanged(object sender, EventArgs e)
+        {
+            newGameFolder.TextChanged(gameFolder.Text);
         }
 
     }
